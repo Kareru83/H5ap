@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PaperScan</title>
+    <!-- Tailwind CSS pro stylování -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Vlastní styly pro canvas, aby fungoval správně responsivně a nepřetékal */
+        canvas {
+            max-width: 100%;
+            height: auto;
+            cursor: crosshair;
+            display: block;
+            margin: 0 auto;
+        }
+        #canvasContainer {
+            position: relative;
+            display: inline-block;
+            max-width: 100%;
+        }
+        /* Loading spinner */
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            vertical-align: middle;
+            margin-left: 10px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* Styly pro Lupu (Magnifier) */
+        #loupeContainer {
+            position: absolute;
+            width: 120px;
+            height: 120px;
+            border: 3px solid #3b82f6;
+            border-radius: 50%;
+            overflow: hidden;
+            pointer-events: none;
+            background-color: #111;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            display: none;
+            z-index: 50;
+            transform: translate(-50%, -50%); /* Centrování na pozici kurzoru/offsetu */
+        }
+        #loupeCanvas {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+        }
+        .crosshair-h { position: absolute; top: 50%; left: 0; right: 0; height: 1px; background: rgba(255, 0, 0, 0.8); transform: translateY(-50%); }
+        .crosshair-v { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(255, 0, 0, 0.8); transform: translateX(-50%); }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen p-4 md:p-8 font-sans">
+
+    <div class="max-w-4xl mx-auto">
+        <header class="mb-8 text-center">
+            <h1 class="text-3xl font-bold mb-2 text-blue-400">PaperScan <span class="text-lg text-gray-500">v1.6</span></h1>
+            <p class="text-gray-400 mb-4">Nahrajte fotku nebo použijte fotoaparát, označte 4 rohy a narovnejte dokument.</p>
+            
+            <!-- Historie verzí -->
+            <details class="text-sm text-gray-400 bg-gray-800 p-3 rounded inline-block text-left w-full max-w-lg mx-auto cursor-pointer border border-gray-700">
+                <summary class="font-bold hover:text-gray-300 outline-none">Historie verzí (Changelog)</summary>
+                <ul class="mt-3 list-disc list-inside space-y-1">
+		    <li><strong class="text-white">v1.6:</strong> Nový název aplikace PaperScan.</li>
+                    <li><strong class="text-white">v1.5:</strong> Přidány nové poměry stran (3:2 a Kniha / Manga).</li>
+                    <li><strong class="text-white">v1.4:</strong> Oprava nahrávání fotek na některých mobilech, přidáno tlačítko pro rychlou záměnu orientace (na šířku / na výšku).</li>
+                    <li><strong class="text-white">v1.3:</strong> Oprava mizející fotky na mobilu (přechod na FileReader), přidány tlačítka pro překlopení obrazu (horizontální, vertikální) a obousměrnou rotaci.</li>
+                    <li><strong class="text-white">v1.2:</strong> Přidána možnost ořezu s poměrem stran, dynamická Lupa pro dotyk.</li>
+                    <li><strong class="text-white">v1.1:</strong> Ochrana proti pádu u velkých fotek, úprava jasu/kontrastu.</li>
+                    <li><strong class="text-white">v1.0:</strong> Počáteční verze s OpenCV.js a základním výběrem bodů.</li>
+                </ul>
+            </details>
+        </header>
+
+        <!-- Status OpenCV -->
+        <div id="statusBox" class="bg-yellow-900 border border-yellow-700 text-yellow-100 px-4 py-3 rounded mb-6 flex items-center justify-center">
+            <span>Načítám knihovnu OpenCV.js (může to chvíli trvat)...</span>
+            <div class="loader" id="loader"></div>
+        </div>
+
+        <!-- Ovládací prvky -->
+        <div class="bg-gray-800 p-6 rounded-lg shadow-lg mb-8">
+            <div class="flex flex-col md:flex-row gap-4 items-center justify-between">
+                
+                <div class="w-full md:w-auto flex flex-col gap-2">
+                    <label class="block text-sm font-medium text-gray-300">1. Vyberte obrázek</label>
+                    <div class="flex gap-2">
+                        <label for="fileInput" class="bg-gray-700 hover:bg-gray-600 border border-gray-600 rounded px-3 py-2 cursor-pointer text-sm transition-colors text-center flex-1">
+                            📂 Soubor
+                        </label>
+                        <input id="fileInput" type="file" accept="image/*" class="hidden">
+                        
+                        <label for="cameraInput" class="bg-gray-700 hover:bg-gray-600 border border-gray-600 rounded px-3 py-2 cursor-pointer text-sm transition-colors text-center flex-1">
+                            📷 Fotoaparát
+                        </label>
+                        <!-- Atribút capture="environment" spustí priamo zadný fotoaparát na mobile -->
+                        <input id="cameraInput" type="file" accept="image/*" capture="environment" class="hidden">
+                    </div>
+                </div>
+
+                <div class="text-center text-sm text-gray-400 w-full md:w-auto">
+                    2. Klikněte postupně na 4 rohy dokumentu na obrázku níže.<br>
+                    <span class="text-blue-300">(Levý Horní ➔ Pravý Horní ➔ Pravý Dolní ➔ Levý Dolní)</span>
+                </div>
+
+                <div class="flex gap-2 w-full md:w-auto justify-end">
+                    <button id="resetBtn" class="bg-gray-600 hover:bg-gray-500 text-white font-bold py-2 px-4 rounded disabled:opacity-50 transition-colors">
+                        Smazat body
+                    </button>
+                    <button id="processBtn" disabled class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-4 rounded disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+                        3. Narovnat!
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pracovní plocha -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            
+            <!-- Vstup -->
+            <div class="bg-gray-800 p-4 rounded-lg shadow-lg flex flex-col items-center">
+                <h2 class="text-xl font-semibold mb-4 text-center">Originál (Klikněte pro rohy)</h2>
+                <div id="canvasContainer" class="w-full text-center touch-none">
+                    <!-- Pouze tento canvas uvidí uživatel pro klikání -->
+                    <canvas id="canvasDisplay" class="border border-gray-600 rounded bg-gray-900"></canvas>
+                    
+                    <!-- Lupa (Magnifier) -->
+                    <div id="loupeContainer">
+                        <canvas id="loupeCanvas" width="120" height="120"></canvas>
+                        <div class="crosshair-h"></div>
+                        <div class="crosshair-v"></div>
+                    </div>
+                </div>
+                <p id="pointsStatus" class="mt-4 text-sm text-yellow-400 h-6">Čekám na nahrání obrázku...</p>
+            </div>
+
+            <!-- Výstup -->
+            <div class="bg-gray-800 p-4 rounded-lg shadow-lg flex flex-col items-center">
+                <h2 class="text-xl font-semibold mb-4 text-center">Výsledek</h2>
+                <div class="w-full text-center overflow-auto max-h-[60vh] flex justify-center items-center bg-gray-900 border border-gray-600 rounded mb-4">
+                    <canvas id="canvasOutput" class="max-w-full"></canvas>
+                </div>
+                
+                <!-- Úpravy a uloženie -->
+                <div class="w-full bg-gray-700 p-4 rounded-lg flex flex-col gap-3">
+                    
+                    <!-- Poměr stran a Rotace -->
+                    <div class="flex flex-col gap-3 border-b border-gray-600 pb-3 mb-1">
+                        <div class="flex-1 flex gap-2 items-end">
+                            <div class="flex-1">
+                                <label class="block text-sm mb-1 text-gray-300">Poměr stran:</label>
+                                <select id="aspectRatioSelect" class="w-full bg-gray-600 border border-gray-500 rounded px-2 py-1 text-sm outline-none focus:border-blue-500 transition-colors text-white h-[34px]">
+                                    <option value="auto">Vlastní (Dle bodů)</option>
+                                    <option value="1.414">A4 / B2</option>
+                                    <option value="1.333">4:3</option>
+                                    <option value="1.5">3:2</option>
+                                    <option value="1.778">16:9</option>
+                                    <option value="1.45">Kniha / Manga (~1:1.45)</option>
+                                </select>
+                            </div>
+                            <button id="swapRatioBtn" disabled data-swapped="false" class="bg-gray-600 hover:bg-gray-500 text-white font-bold px-3 rounded disabled:opacity-50 disabled:cursor-not-allowed transition-colors h-[34px] flex items-center justify-center" title="Zaměnit šířku a výšku">
+                                ⇄
+                            </button>
+                        </div>
+                        
+                        <!-- Ovládání orientace -->
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <button id="rotLeftBtn" disabled class="bg-gray-600 hover:bg-gray-500 text-white font-bold py-1 px-2 rounded disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-xs flex items-center justify-center h-[36px]">
+                                ↺ 90° Doleva
+                            </button>
+                            <button id="rotRightBtn" disabled class="bg-gray-600 hover:bg-gray-500 text-white font-bold py-1 px-2 rounded disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-xs flex items-center justify-center h-[36px]">
+                                ↻ 90° Doprava
+                            </button>
+                            <button id="flipVBtn" disabled class="bg-gray-600 hover:bg-gray-500 text-white font-bold py-1 px-2 rounded disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-xs flex items-center justify-center h-[36px]">
+                                ↕ Zhora dolů
+                            </button>
+                            <button id="flipHBtn" disabled class="bg-gray-600 hover:bg-gray-500 text-white font-bold py-1 px-2 rounded disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-xs flex items-center justify-center h-[36px]">
+                                ↔ Zleva doprava
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <input type="checkbox" id="bwCheckbox" class="w-5 h-5 accent-blue-500 cursor-pointer">
+                        <label for="bwCheckbox" class="font-medium cursor-pointer">Černobílý dokument (B&W)</label>
+                    </div>
+                    
+                    <div>
+                        <label class="flex justify-between text-sm mb-1"><span>Jas</span> <span id="brightVal">0</span></label>
+                        <input type="range" id="brightnessSlider" min="-100" max="100" value="0" class="w-full accent-blue-500">
+                    </div>
+                    
+                    <div>
+                        <label class="flex justify-between text-sm mb-1"><span>Kontrast</span> <span id="contrastVal">1.0</span></label>
+                        <input type="range" id="contrastSlider" min="0.1" max="3" step="0.1" value="1" class="w-full accent-blue-500">
+                    </div>
+                    
+                    <div class="flex gap-2 mt-2">
+                        <button id="resetFiltersBtn" disabled class="bg-gray-600 hover:bg-gray-500 text-white font-bold py-2 px-4 rounded disabled:opacity-50 disabled:cursor-not-allowed transition-colors w-1/3">
+                            ↺ Reset
+                        </button>
+                        <button id="saveBtn" disabled class="bg-green-600 hover:bg-green-500 text-white font-bold py-2 px-4 rounded disabled:opacity-50 disabled:cursor-not-allowed transition-colors w-2/3">
+                            💾 Uložit obrázek
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Skrytý canvas pro originální velikost obrázku (pro výpočty) -->
+                <canvas id="canvasHiddenOriginal" style="display:none;"></canvas>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Nyní načteme logiku -->
+    <script>
+        // Globální proměnné
+        let imgElement = new Image();
+        let inputElement = document.getElementById('fileInput');
+        
+        let canvasDisplay = document.getElementById('canvasDisplay');
+        let ctxDisplay = canvasDisplay.getContext('2d');
+        
+        let canvasHidden = document.getElementById('canvasHiddenOriginal');
+        let ctxHidden = canvasHidden.getContext('2d');
+        
+        let loupeContainer = document.getElementById('loupeContainer');
+        let loupeCanvas = document.getElementById('loupeCanvas');
+        let ctxLoupe = loupeCanvas.getContext('2d');
+        
+        let points = []; // Uloží body vzhledem k DISPLAY canvasu
+        let cvReady = false;
+        let draggingIndex = -1; // Index bodu, který zrovna přesouváme
+        let warpedMat = null; // Uloží narovnaný obraz pre úpravy (jas, kontrast, BW)
+
+        // Callback, až se načte OpenCV (voláno z atributu onload skriptu)
+        function onOpenCvReady() {
+            cvReady = true;
+            const statusBox = document.getElementById('statusBox');
+            statusBox.classList.remove('bg-yellow-900', 'border-yellow-700', 'text-yellow-100');
+            statusBox.classList.add('bg-green-900', 'border-green-700', 'text-green-100');
+            statusBox.innerHTML = '✅ OpenCV.js je připraveno! Můžete začít.';
+            setTimeout(() => {
+                statusBox.style.display = 'none';
+            }, 3000);
+            
+            updateStatus('Vyberte obrázek nebo foťte z vašeho zařízení.');
+        }
+
+        // --- Obsluha nahrání obrázku ---
+        function handleImageUpload(e) {
+            if (e.target.files.length === 0) return;
+            
+            updateStatus('Načítám obrázek...');
+            
+            // OPRAVA PRO MOBILY: Místo ObjectURL použijeme FileReader pro větší stabilitu
+            const file = e.target.files[0];
+            const reader = new FileReader();
+            
+            reader.onload = function(event) {
+                imgElement.src = event.target.result;
+            };
+            
+            reader.readAsDataURL(file);
+            
+            // Oprava chyby nahrávání: hodnotu vyčistíme až po načtení souboru do paměti,
+            // nikoliv na událost click, která na některých zařízeních zruší výběr.
+            e.target.value = '';
+        }
+        
+        inputElement.addEventListener('change', handleImageUpload, false);
+        document.getElementById('cameraInput').addEventListener('change', handleImageUpload, false);
+
+        imgElement.onload = function() {
+            // Uvoľnenie pamäte ak už bol obrázok predtým spracovaný
+            if (warpedMat !== null) {
+                warpedMat.delete();
+                warpedMat = null;
+            }
+            document.getElementById('saveBtn').disabled = true;
+            document.getElementById('resetFiltersBtn').disabled = true;
+            
+            // Zakázat nová tlačítka orientace
+            document.getElementById('rotLeftBtn').disabled = true;
+            document.getElementById('rotRightBtn').disabled = true;
+            document.getElementById('flipHBtn').disabled = true;
+            document.getElementById('flipVBtn').disabled = true;
+            
+            let swapBtn = document.getElementById('swapRatioBtn');
+            swapBtn.disabled = true;
+            swapBtn.dataset.swapped = 'false';
+            swapBtn.classList.add('bg-gray-600');
+            swapBtn.classList.remove('bg-blue-600');
+            
+            // Reset filtrov
+            document.getElementById('brightnessSlider').value = 0;
+            document.getElementById('contrastSlider').value = 1;
+            document.getElementById('bwCheckbox').checked = false;
+            document.getElementById('brightVal').innerText = "0";
+            document.getElementById('contrastVal').innerText = "1.0";
+
+            // 1. Ochrana paměti: Zmenšíme extrémně velké fotky z mobilu na max 2400px
+            const MAX_ORIGINAL_SIZE = 2400;
+            let origScale = 1;
+            
+            if (imgElement.width > MAX_ORIGINAL_SIZE || imgElement.height > MAX_ORIGINAL_SIZE) {
+                origScale = MAX_ORIGINAL_SIZE / Math.max(imgElement.width, imgElement.height);
+            }
+
+            // Nastavíme skrytý canvas na bezpečné rozměry originálu
+            canvasHidden.width = imgElement.width * origScale;
+            canvasHidden.height = imgElement.height * origScale;
+            ctxHidden.drawImage(imgElement, 0, 0, canvasHidden.width, canvasHidden.height);
+
+            // 2. Nastavíme zobrazovací canvas (zmenšený pro UI)
+            const MAX_DISPLAY_WIDTH = 800;
+            let displayScale = 1;
+            
+            if (canvasHidden.width > MAX_DISPLAY_WIDTH) {
+                displayScale = MAX_DISPLAY_WIDTH / canvasHidden.width;
+            }
+            
+            canvasDisplay.width = canvasHidden.width * displayScale;
+            canvasDisplay.height = canvasHidden.height * displayScale;
+            
+            // Nakreslíme zmenšený originál
+            drawCanvas();
+            
+            // Resetujeme body
+            points = [];
+            updatePointsStatus();
+            document.getElementById('processBtn').disabled = true;
+            
+            // Vyčistíme výstupní canvas
+            const canvasOutput = document.getElementById('canvasOutput');
+            const ctxOut = canvasOutput.getContext('2d');
+            ctxOut.clearRect(0, 0, canvasOutput.width, canvasOutput.height);
+        };
+
+        // --- Vykreslování na zobrazovací plátno ---
+        function drawCanvas() {
+            // Smažeme a nakreslíme obrázek znovu ZE SKRYTÉHO PLÁTNA (rychlejší a bezpečnější)
+            ctxDisplay.clearRect(0, 0, canvasDisplay.width, canvasDisplay.height);
+            ctxDisplay.drawImage(canvasHidden, 0, 0, canvasDisplay.width, canvasDisplay.height);
+            
+            // Vykreslení čar a bodů
+            ctxDisplay.fillStyle = 'rgba(255, 0, 0, 0.8)'; // Červené body
+            ctxDisplay.strokeStyle = 'rgba(0, 255, 0, 0.8)'; // Zelené čáry
+            ctxDisplay.lineWidth = 3;
+            
+            // Čáry mezi body
+            if (points.length > 1) {
+                ctxDisplay.beginPath();
+                ctxDisplay.moveTo(points[0].x, points[0].y);
+                for (let i = 1; i < points.length; i++) {
+                    ctxDisplay.lineTo(points[i].x, points[i].y);
+                }
+                
+                // Uzavření tvaru, pokud máme všechny 4
+                if (points.length === 4) {
+                    ctxDisplay.lineTo(points[0].x, points[0].y);
+                }
+                ctxDisplay.stroke();
+            }
+
+            // Samotné body (kroužky) s pořadovým číslem
+            for (let i = 0; i < points.length; i++) {
+                ctxDisplay.beginPath();
+                ctxDisplay.arc(points[i].x, points[i].y, 6, 0, 2 * Math.PI);
+                ctxDisplay.fill();
+                
+                ctxDisplay.fillStyle = 'white';
+                ctxDisplay.font = "14px Arial";
+                ctxDisplay.fillText((i+1).toString(), points[i].x + 10, points[i].y - 10);
+                ctxDisplay.fillStyle = 'rgba(255, 0, 0, 0.8)'; // vrátit barvu pro další bod
+            }
+        }
+
+        // --- Pomocná funkce pro získání souřadnic z myši i dotyku ---
+        function getEventCoords(e) {
+            const rect = canvasDisplay.getBoundingClientRect();
+            let clientX = e.clientX;
+            let clientY = e.clientY;
+            
+            if (e.touches && e.touches.length > 0) {
+                clientX = e.touches[0].clientX;
+                clientY = e.touches[0].clientY;
+            } else if (e.changedTouches && e.changedTouches.length > 0) {
+                clientX = e.changedTouches[0].clientX;
+                clientY = e.changedTouches[0].clientY;
+            }
+
+            const scaleX = canvasDisplay.width / rect.width;
+            const scaleY = canvasDisplay.height / rect.height;
+            
+            return {
+                x: (clientX - rect.left) * scaleX, // Na reálném plátně
+                y: (clientY - rect.top) * scaleY,
+                cssX: clientX - rect.left,         // Pro CSS pozicování lupy
+                cssY: clientY - rect.top
+            };
+        }
+
+        // --- Zobrazení a aktualizace lupy ---
+        function updateLoupe(coords) {
+            loupeContainer.style.display = 'block';
+            
+            const ratioX = canvasHidden.width / canvasDisplay.width;
+            const ratioY = canvasHidden.height / canvasDisplay.height;
+            
+            const origX = coords.x * ratioX;
+            const origY = coords.y * ratioY;
+
+            // Parametry lupy
+            const lSize = loupeCanvas.width;
+            const zoomLevel = 2.5; // Zvětšení lupy
+            const srcSize = lSize / zoomLevel;
+
+            // Vykreslíme výřez do lupy
+            ctxLoupe.fillStyle = '#111';
+            ctxLoupe.fillRect(0, 0, lSize, lSize);
+            
+            // Pojistka, aby to nevykreslovalo mimo původní obrázek a nespadlo to
+            try {
+                ctxLoupe.drawImage(
+                    canvasHidden,
+                    origX - srcSize/2, origY - srcSize/2, srcSize, srcSize,
+                    0, 0, lSize, lSize
+                );
+            } catch(e) {}
+
+            // Výpočet pozice lupy (aby nebyla pod prstem)
+            // Lupa se zobrazí nad prstem (s offsetem)
+            const offset = 90;
+            let lLeft = coords.cssX;
+            let lTop = coords.cssY - offset;
+
+            // Zabráníme oříznutí lupy nahoře
+            if (lTop < 60) {
+                lTop = coords.cssY + offset; // Hodíme ji pod prst
+            }
+            
+            // Omezení lupy na okraje kontejneru
+            const rect = canvasDisplay.getBoundingClientRect();
+            if (lLeft < 60) lLeft = 60;
+            if (lLeft > rect.width - 60) lLeft = rect.width - 60;
+
+            loupeContainer.style.left = `${lLeft}px`;
+            loupeContainer.style.top = `${lTop}px`;
+        }
+
+        function handlePointerDown(e) {
+            if (!imgElement.src) return;
+            
+            // Zabráníme překrývání událostí myš/dotyk
+            if(e.type === 'touchstart') e.preventDefault();
+            
+            const coords = getEventCoords(e);
+            
+            // Zjistíme, jestli jsme klikli na existující bod (hit detekce v CSS pixelech pro tlusté prsty)
+            const rect = canvasDisplay.getBoundingClientRect();
+            let hitFound = -1;
+            
+            for (let i = 0; i < points.length; i++) {
+                const pCssX = points[i].x / (canvasDisplay.width / rect.width);
+                const pCssY = points[i].y / (canvasDisplay.height / rect.height);
+                const distCss = Math.hypot(pCssX - coords.cssX, pCssY - coords.cssY);
+                
+                if (distCss < 40) { // Radius 40px pro chycení na mobilu
+                    hitFound = i;
+                    break;
+                }
+            }
+
+            if (hitFound !== -1) {
+                // Chytili jsme existující bod
+                draggingIndex = hitFound;
+                updateLoupe({
+                    x: points[draggingIndex].x,
+                    y: points[draggingIndex].y,
+                    cssX: coords.cssX,
+                    cssY: coords.cssY
+                });
+            } else if (points.length < 4) {
+                // Přidáváme nový bod a hned ho můžeme tahat
+                points.push({x: coords.x, y: coords.y});
+                draggingIndex = points.length - 1;
+                drawCanvas();
+                updatePointsStatus();
+                updateLoupe(coords);
+            }
+        }
+
+        function handlePointerMove(e) {
+            if (draggingIndex === -1) return;
+            if (e.type === 'touchmove') e.preventDefault(); // Zabráníme posunu stránky při tažení
+            
+            const coords = getEventCoords(e);
+            
+            // Omezíme body na hranice plátna
+            let newX = Math.max(0, Math.min(canvasDisplay.width, coords.x));
+            let newY = Math.max(0, Math.min(canvasDisplay.height, coords.y));
+            
+            points[draggingIndex].x = newX;
+            points[draggingIndex].y = newY;
+            
+            drawCanvas();
+            updateLoupe({
+                x: newX,
+                y: newY,
+                cssX: coords.cssX,
+                cssY: coords.cssY
+            });
+        }
+
+        function handlePointerUp(e) {
+            if (draggingIndex !== -1) {
+                draggingIndex = -1;
+                loupeContainer.style.display = 'none';
+            }
+        }
+
+        // --- Události pro myš i dotyk (Drag & Drop) ---
+        canvasDisplay.addEventListener('mousedown', handlePointerDown);
+        canvasDisplay.addEventListener('mousemove', handlePointerMove);
+        window.addEventListener('mouseup', handlePointerUp);
+
+        // U touch listenerů explicitně nastavujeme passive: false pro e.preventDefault()
+        canvasDisplay.addEventListener('touchstart', handlePointerDown, {passive: false});
+        canvasDisplay.addEventListener('touchmove', handlePointerMove, {passive: false});
+        window.addEventListener('touchend', handlePointerUp);
+        window.addEventListener('touchcancel', handlePointerUp);
+
+        // Tlačítko reset
+        document.getElementById('resetBtn').addEventListener('click', () => {
+            points = [];
+            if(imgElement.src) {
+                drawCanvas();
+                updatePointsStatus();
+            }
+        });
+
+        // Aktualizace textu informujícího o bodech
+        function updatePointsStatus() {
+            const statusEl = document.getElementById('pointsStatus');
+            const btn = document.getElementById('processBtn');
+            
+            if (!imgElement.src) {
+                statusEl.innerText = "Čekám na nahrání obrázku...";
+                return;
+            }
+
+            if (points.length < 4) {
+                statusEl.className = "mt-4 text-sm text-yellow-400 h-6";
+                const zbyva = 4 - points.length;
+                let text = `Vybraných bodů: ${points.length}. Zbývá vybrat: ${zbyva}.`;
+                
+                // Nápověda, co vybrat dál
+                if(points.length === 0) text += " (Vyberte Levý Horní roh)";
+                if(points.length === 1) text += " (Vyberte Pravý Horní roh)";
+                if(points.length === 2) text += " (Vyberte Pravý Dolní roh)";
+                if(points.length === 3) text += " (Vyberte Levý Dolní roh)";
+                
+                statusEl.innerText = text;
+                btn.disabled = true;
+            } else {
+                statusEl.className = "mt-4 text-sm text-green-400 font-bold h-6";
+                statusEl.innerText = "4 body vybrány! Můžete narovnat dokument.";
+                btn.disabled = false;
+            }
+        }
+
+        function updateStatus(msg) {
+            document.getElementById('pointsStatus').innerText = msg;
+        }
+
+        // --- Samotná transformace pomocí OpenCV ---
+        function performWarp() {
+            if (!cvReady || points.length !== 4) return;
+
+            updateStatus('Zpracovávám transformaci...');
+            
+            // Abychom zachovali maximální kvalitu, musíme naklikané body z DISPLAY canvasu
+            // přepočítat na souřadnice ORIGINAL canvasu
+            const ratioX = canvasHidden.width / canvasDisplay.width;
+            const ratioY = canvasHidden.height / canvasDisplay.height;
+            
+            let originalPoints = points.map(p => {
+                return { x: p.x * ratioX, y: p.y * ratioY };
+            });
+
+            // Čteme ze skrytého originálního canvasu (plná kvalita)
+            let src = cv.imread(canvasHidden);
+            
+            // --- Výpočet dynamických rozměrů výstupního obrázku ---
+            // Změříme délky hran, abychom zhruba trefili poměr stran
+            // TL=0, TR=1, BR=2, BL=3
+            let widthA = Math.hypot(originalPoints[2].x - originalPoints[3].x, originalPoints[2].y - originalPoints[3].y); // Spodní hrana
+            let widthB = Math.hypot(originalPoints[1].x - originalPoints[0].x, originalPoints[1].y - originalPoints[0].y); // Horní hrana
+            let maxWidth = Math.max(widthA, widthB);
+
+            let heightA = Math.hypot(originalPoints[1].x - originalPoints[2].x, originalPoints[1].y - originalPoints[2].y); // Pravá hrana
+            let heightB = Math.hypot(originalPoints[0].x - originalPoints[3].x, originalPoints[0].y - originalPoints[3].y); // Levá hrana
+            let maxHeight = Math.max(heightA, heightB);
+
+            // Cílové rozměry zaokrouhlíme
+            let width = Math.round(maxWidth);
+            let height = Math.round(maxHeight);
+            
+            // APLIKACE ZVOLENÉHO POMĚRU STRAN
+            let ratioVal = document.getElementById('aspectRatioSelect').value;
+            if (ratioVal !== 'auto') {
+                let r = parseFloat(ratioVal);
+                let isLandscape = width > height;
+                if (isLandscape) {
+                    height = Math.round(width / r);
+                } else {
+                    width = Math.round(height / r);
+                }
+            }
+            
+            // Záměna stran (Na šířku / Na výšku)
+            let isSwapped = document.getElementById('swapRatioBtn').dataset.swapped === 'true';
+            if (isSwapped) {
+                let temp = width;
+                width = height;
+                height = temp;
+            }
+            
+            let dst = new cv.Mat();
+            let dsize = new cv.Size(width, height);
+
+            // Zdrojové souřadnice (TL, TR, BR, BL) z originálního obrázku
+            let srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
+                originalPoints[0].x, originalPoints[0].y, // Top-Left
+                originalPoints[1].x, originalPoints[1].y, // Top-Right
+                originalPoints[2].x, originalPoints[2].y, // Bottom-Right
+                originalPoints[3].x, originalPoints[3].y  // Bottom-Left
+            ]);
+
+            // Cílové souřadnice dokonalého obdélníku od [0,0] do [width, height]
+            let dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [
+                0, 0, 
+                width, 0, 
+                width, height, 
+                0, height
+            ]);
+
+            // 1. Výpočet perspektivní matice
+            let M = cv.getPerspectiveTransform(srcTri, dstTri);
+            
+            // 2. Aplikace warp efektu (narovnání)
+            cv.warpPerspective(src, dst, M, dsize, cv.INTER_LINEAR, cv.BORDER_CONSTANT, new cv.Scalar());
+
+            // Uložíme čistý narovnaný obraz v plnej farbe pre neskoršie úpravy
+            if (warpedMat !== null) warpedMat.delete();
+            warpedMat = dst.clone();
+
+            // Aplikujeme predvolené filtre a vykreslíme do canvasu
+            applyFilters();
+
+            // Povolíme uloženie a reset
+            document.getElementById('saveBtn').disabled = false;
+            document.getElementById('resetFiltersBtn').disabled = false;
+            
+            // Povolíme rotace a překlopení
+            document.getElementById('rotLeftBtn').disabled = false;
+            document.getElementById('rotRightBtn').disabled = false;
+            document.getElementById('flipHBtn').disabled = false;
+            document.getElementById('flipVBtn').disabled = false;
+            document.getElementById('swapRatioBtn').disabled = false;
+
+            // Uvolnění paměti (Velmi důležité v OpenCV.js!)
+            src.delete(); 
+            dst.delete(); 
+            M.delete(); 
+            srcTri.delete(); 
+            dstTri.delete();
+            
+            updateStatus('Hotovo!');
+        }
+
+        // Napojení tlačítka "Narovnat" a změny poměru stran
+        document.getElementById('processBtn').addEventListener('click', performWarp);
+        
+        document.getElementById('aspectRatioSelect').addEventListener('change', () => {
+            if (points.length === 4 && warpedMat !== null) {
+                performWarp();
+            }
+        });
+
+        // Tlačítko pro záměnu orientace (šířka x výška)
+        document.getElementById('swapRatioBtn').addEventListener('click', () => {
+            let btn = document.getElementById('swapRatioBtn');
+            let isSwapped = btn.dataset.swapped === 'true';
+            btn.dataset.swapped = isSwapped ? 'false' : 'true';
+            
+            // Zvýraznění aktivního stavu
+            if (btn.dataset.swapped === 'true') {
+                btn.classList.add('bg-blue-600');
+                btn.classList.remove('bg-gray-600');
+            } else {
+                btn.classList.add('bg-gray-600');
+                btn.classList.remove('bg-blue-600');
+            }
+
+            if (points.length === 4 && warpedMat !== null) {
+                performWarp();
+            }
+        });
+
+        // --- Geometrické transformace (Rotace a Překlopení) ---
+        function transformWarpedImage(type) {
+            if (!warpedMat) return;
+            let transformed = new cv.Mat();
+            
+            if (type === 'rotRight') {
+                cv.rotate(warpedMat, transformed, cv.ROTATE_90_CLOCKWISE);
+            } else if (type === 'rotLeft') {
+                cv.rotate(warpedMat, transformed, cv.ROTATE_90_COUNTERCLOCKWISE);
+            } else if (type === 'flipH') {
+                cv.flip(warpedMat, transformed, 1); // 1 = horizontální (kolem osy y) zleva-doprava
+            } else if (type === 'flipV') {
+                cv.flip(warpedMat, transformed, 0); // 0 = vertikální (kolem osy x) zhora-dolů
+            }
+
+            warpedMat.delete(); // Smazat původní z paměti
+            warpedMat = transformed; // Nahradit transformovaným
+            applyFilters(); // Překreslit s aktuálními filtry (B&W, jas...)
+        }
+
+        document.getElementById('rotLeftBtn').addEventListener('click', () => transformWarpedImage('rotLeft'));
+        document.getElementById('rotRightBtn').addEventListener('click', () => transformWarpedImage('rotRight'));
+        document.getElementById('flipHBtn').addEventListener('click', () => transformWarpedImage('flipH'));
+        document.getElementById('flipVBtn').addEventListener('click', () => transformWarpedImage('flipV'));
+
+        // --- Aplikácia filtrov (Jas, Kontrast, B&W) ---
+        function applyFilters() {
+            if (!warpedMat) return;
+            
+            let dst = new cv.Mat();
+            let alpha = parseFloat(document.getElementById('contrastSlider').value); // Kontrast
+            let beta = parseFloat(document.getElementById('brightnessSlider').value); // Jas
+            let isBW = document.getElementById('bwCheckbox').checked;
+
+            // Aktualizácia textov pri posuvníkoch
+            document.getElementById('brightVal').innerText = beta;
+            document.getElementById('contrastVal').innerText = alpha.toFixed(1);
+            
+            // Aplikácia jasu a kontrastu (matematicky upraví pixely: nový_pixel = pôvodný * alpha + beta)
+            warpedMat.convertTo(dst, -1, alpha, beta);
+            
+            // Prevod na čiernobielu ak je zaškrtnuté
+            if (isBW) {
+                cv.cvtColor(dst, dst, cv.COLOR_RGBA2GRAY, 0);
+            }
+            
+            cv.imshow('canvasOutput', dst);
+            dst.delete();
+        }
+
+        // Event listenery pre interaktívne úpravy v reálnom čase
+        document.getElementById('brightnessSlider').addEventListener('input', applyFilters);
+        document.getElementById('contrastSlider').addEventListener('input', applyFilters);
+        document.getElementById('bwCheckbox').addEventListener('change', applyFilters);
+
+        // Reset úprav na výchozí hodnoty
+        document.getElementById('resetFiltersBtn').addEventListener('click', () => {
+            document.getElementById('brightnessSlider').value = 0;
+            document.getElementById('contrastSlider').value = 1;
+            document.getElementById('bwCheckbox').checked = false;
+            applyFilters();
+        });
+
+        // --- Uloženie obrázka na disk/zariadenie ---
+        document.getElementById('saveBtn').addEventListener('click', () => {
+            const canvasOutput = document.getElementById('canvasOutput');
+            // Získame dáta z plátna (JPEG formát, 90% kvalita pre optimalizáciu veľkosti)
+            const dataUrl = canvasOutput.toDataURL('image/jpeg', 0.9);
+            
+            // Vytvoríme neviditeľný odkaz pre stiahnutie
+            const link = document.createElement('a');
+            link.download = 'sken_dokumentu.jpg';
+            link.href = dataUrl;
+            link.click();
+        });
+    </script>
+    
+    <!-- Asynchronní načtení knihovny OpenCV.js -->
+    <script async src="https://docs.opencv.org/4.8.0/opencv.js" onload="onOpenCvReady();" type="text/javascript"></script>
+</body>
+</html>

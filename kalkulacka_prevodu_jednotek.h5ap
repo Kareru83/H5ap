@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kalkulačka převodů jednotek</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #111827;
+      --panel-2: #1f2937;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --accent-2: #16a34a;
+      --border: rgba(255,255,255,0.08);
+      --input: #0b1220;
+      --shadow: 0 20px 40px rgba(0,0,0,0.35);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, Arial, sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(34,197,94,0.16), transparent 30%),
+        radial-gradient(circle at bottom right, rgba(59,130,246,0.12), transparent 30%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    .app {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: grid;
+      gap: 20px;
+    }
+
+    .hero,
+    .card {
+      background: rgba(17, 24, 39, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+    }
+
+    .hero {
+      padding: 28px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 4vw, 42px);
+      line-height: 1.05;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 20px;
+    }
+
+    .card {
+      padding: 22px;
+    }
+
+    .section-title {
+      margin: 0 0 16px;
+      font-size: 20px;
+    }
+
+    .grid {
+      display: grid;
+      gap: 14px;
+    }
+
+    .grid-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    select,
+    input,
+    button {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: var(--input);
+      color: var(--text);
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-size: 16px;
+      outline: none;
+      transition: 0.2s ease;
+    }
+
+    select:focus,
+    input:focus {
+      border-color: rgba(34,197,94,0.55);
+      box-shadow: 0 0 0 4px rgba(34,197,94,0.12);
+    }
+
+    button {
+      cursor: pointer;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      border: none;
+      font-weight: 700;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.04);
+    }
+
+    .swap-btn {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+
+    .result {
+      padding: 18px;
+      border-radius: 18px;
+      background: linear-gradient(180deg, rgba(34,197,94,0.12), rgba(255,255,255,0.02));
+      border: 1px solid rgba(34,197,94,0.18);
+    }
+
+    .result .main {
+      font-size: clamp(22px, 4vw, 34px);
+      font-weight: 800;
+      word-break: break-word;
+    }
+
+    .result .sub {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .quick-list {
+      display: grid;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .quick-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      font-size: 14px;
+    }
+
+    .history {
+      display: grid;
+      gap: 10px;
+      max-height: 320px;
+      overflow: auto;
+      padding-right: 4px;
+    }
+
+    .history-item {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 14px;
+    }
+
+    .muted {
+      color: var(--muted);
+    }
+
+    .footer-note {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    @media (max-width: 840px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+
+      body {
+        padding: 14px;
+      }
+
+      .hero,
+      .card {
+        padding: 18px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <section class="hero">
+      <h1>Kalkulačka převodů jednotek</h1>
+      <p class="subtitle">Převody délek, hmotnosti, objemu, plochy, teploty, rychlosti, tlaku, času a různých druhů liber na kilogramy.</p>
+    </section>
+
+    <div class="layout">
+      <section class="card">
+        <h2 class="section-title">Převod</h2>
+
+        <div class="grid">
+          <div>
+            <label for="category">Kategorie</label>
+            <select id="category"></select>
+          </div>
+
+          <div class="grid grid-2">
+            <div>
+              <label for="inputValue">Hodnota</label>
+              <input id="inputValue" type="number" inputmode="decimal" step="any" value="1" placeholder="Zadej číslo" />
+            </div>
+            <div>
+              <label for="precision">Počet desetinných míst</label>
+              <input id="precision" type="number" min="0" max="12" step="1" value="6" />
+            </div>
+          </div>
+
+          <div class="grid grid-2">
+            <div>
+              <label for="fromUnit">Z jednotky</label>
+              <select id="fromUnit"></select>
+            </div>
+            <div>
+              <label for="toUnit">Na jednotku</label>
+              <select id="toUnit"></select>
+            </div>
+          </div>
+
+          <div class="grid grid-2">
+            <button id="convertBtn">Převést</button>
+            <button id="swapBtn" class="swap-btn">Prohodit jednotky</button>
+          </div>
+
+          <div class="result">
+            <div id="resultMain" class="main">—</div>
+            <div id="resultSub" class="sub">Vyber kategorii, zadej hodnotu a proveď převod.</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 class="section-title">Rychlé převody</h2>
+        <div id="quickList" class="quick-list"></div>
+      </section>
+    </div>
+
+    <div class="layout">
+      <section class="card">
+        <h2 class="section-title">Historie</h2>
+        <div id="history" class="history"></div>
+      </section>
+
+      <section class="card">
+        <h2 class="section-title">Podporované převody</h2>
+        <p class="footer-note">
+          Aplikace obsahuje převody pro délku, hmotnost, objem, plochu, teplotu, rychlost, tlak a čas.
+          U hmotnosti jsou i různé druhy liber: avoirdupois libra, trojská libra a lékárnická libra.
+        </p>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const categories = {
+      hmotnost: {
+        label: 'Hmotnost',
+        units: {
+          kg: { label: 'kilogram (kg)', factor: 1 },
+          g: { label: 'gram (g)', factor: 0.001 },
+          mg: { label: 'miligram (mg)', factor: 0.000001 },
+          t: { label: 'tuna (t)', factor: 1000 },
+          lb: { label: 'libra avoirdupois (lb)', factor: 0.45359237 },
+          oz: { label: 'unce avoirdupois (oz)', factor: 0.028349523125 },
+          st: { label: 'stone (st)', factor: 6.35029318 },
+          us_ton: { label: 'krátká tuna US (short ton)', factor: 907.18474 },
+          uk_ton: { label: 'dlouhá tuna UK (long ton)', factor: 1016.0469088 },
+          troy_oz: { label: 'trojská unce (t oz)', factor: 0.0311034768 },
+          troy_lb: { label: 'trojská libra (t lb)', factor: 0.3732417216 },
+          apoth_lb: { label: 'lékárnická libra', factor: 0.3732417216 }
+        },
+        quick: [['lb', 'kg', 1], ['kg', 'lb', 1], ['troy_lb', 'kg', 1], ['oz', 'g', 1]]
+      },
+      delka: {
+        label: 'Délka',
+        units: {
+          mm: { label: 'milimetr (mm)', factor: 0.001 },
+          cm: { label: 'centimetr (cm)', factor: 0.01 },
+          dm: { label: 'decimetr (dm)', factor: 0.1 },
+          m: { label: 'metr (m)', factor: 1 },
+          km: { label: 'kilometr (km)', factor: 1000 },
+          in: { label: 'palec (in)', factor: 0.0254 },
+          ft: { label: 'stopa (ft)', factor: 0.3048 },
+          yd: { label: 'yard (yd)', factor: 0.9144 },
+          mi: { label: 'míle (mi)', factor: 1609.344 },
+          nmi: { label: 'námořní míle (nmi)', factor: 1852 }
+        },
+        quick: [['m', 'ft', 1], ['km', 'mi', 1], ['in', 'cm', 1], ['mi', 'km', 1]]
+      },
+      objem: {
+        label: 'Objem',
+        units: {
+          ml: { label: 'mililitr (ml)', factor: 0.001 },
+          cl: { label: 'centilitr (cl)', factor: 0.01 },
+          dl: { label: 'decilitr (dl)', factor: 0.1 },
+          l: { label: 'litr (l)', factor: 1 },
+          m3: { label: 'metr krychlový (m³)', factor: 1000 },
+          tsp: { label: 'čajová lžička (tsp)', factor: 0.00492892159375 },
+          tbsp: { label: 'polévková lžíce (tbsp)', factor: 0.01478676478125 },
+          cup: { label: 'hrnek US (cup)', factor: 0.2365882365 },
+          pt: { label: 'pinta US (pt)', factor: 0.473176473 },
+          qt: { label: 'quart US (qt)', factor: 0.946352946 },
+          gal: { label: 'galon US (gal)', factor: 3.785411784 }
+        },
+        quick: [['l', 'gal', 1], ['gal', 'l', 1], ['cup', 'ml', 1], ['m3', 'l', 1]]
+      },
+      plocha: {
+        label: 'Plocha',
+        units: {
+          mm2: { label: 'milimetr čtvereční (mm²)', factor: 0.000001 },
+          cm2: { label: 'centimetr čtvereční (cm²)', factor: 0.0001 },
+          m2: { label: 'metr čtvereční (m²)', factor: 1 },
+          ha: { label: 'hektar (ha)', factor: 10000 },
+          km2: { label: 'kilometr čtvereční (km²)', factor: 1000000 },
+          in2: { label: 'palec čtvereční (in²)', factor: 0.00064516 },
+          ft2: { label: 'stopa čtvereční (ft²)', factor: 0.09290304 },
+          yd2: { label: 'yard čtvereční (yd²)', factor: 0.83612736 },
+          acre: { label: 'akr (acre)', factor: 4046.8564224 }
+        },
+        quick: [['m2', 'ft2', 1], ['ha', 'acre', 1], ['acre', 'm2', 1], ['km2', 'ha', 1]]
+      },
+      rychlost: {
+        label: 'Rychlost',
+        units: {
+          mps: { label: 'metr za sekundu (m/s)', factor: 1 },
+          kph: { label: 'kilometr za hodinu (km/h)', factor: 0.2777777778 },
+          mph: { label: 'míle za hodinu (mph)', factor: 0.44704 },
+          knot: { label: 'uzel (kn)', factor: 0.5144444444 },
+          fps: { label: 'stopa za sekundu (ft/s)', factor: 0.3048 }
+        },
+        quick: [['kph', 'mph', 100], ['mph', 'kph', 60], ['knot', 'kph', 10], ['mps', 'kph', 1]]
+      },
+      teplota: {
+        label: 'Teplota',
+        units: {
+          C: { label: 'Celsius (°C)' },
+          F: { label: 'Fahrenheit (°F)' },
+          K: { label: 'Kelvin (K)' }
+        },
+        quick: [['C', 'F', 0], ['F', 'C', 32], ['C', 'K', 100], ['K', 'C', 273.15]]
+      },
+      tlak: {
+        label: 'Tlak',
+        units: {
+          pa: { label: 'pascal (Pa)', factor: 1 },
+          kpa: { label: 'kilopascal (kPa)', factor: 1000 },
+          mpa: { label: 'megapascal (MPa)', factor: 1000000 },
+          bar: { label: 'bar', factor: 100000 },
+          psi: { label: 'psi', factor: 6894.757293168 },
+          atm: { label: 'atmosféra (atm)', factor: 101325 },
+          torr: { label: 'torr', factor: 133.3223684211 }
+        },
+        quick: [['bar', 'psi', 1], ['psi', 'bar', 30], ['atm', 'kpa', 1], ['kpa', 'psi', 100]]
+      },
+      cas: {
+        label: 'Čas',
+        units: {
+          ms: { label: 'milisekunda (ms)', factor: 0.001 },
+          s: { label: 'sekunda (s)', factor: 1 },
+          min: { label: 'minuta (min)', factor: 60 },
+          h: { label: 'hodina (h)', factor: 3600 },
+          d: { label: 'den (d)', factor: 86400 },
+          week: { label: 'týden', factor: 604800 }
+        },
+        quick: [['min', 's', 1], ['h', 'min', 1], ['d', 'h', 1], ['week', 'd', 1]]
+      }
+    };
+
+    const categoryEl = document.getElementById('category');
+    const fromUnitEl = document.getElementById('fromUnit');
+    const toUnitEl = document.getElementById('toUnit');
+    const inputValueEl = document.getElementById('inputValue');
+    const precisionEl = document.getElementById('precision');
+    const resultMainEl = document.getElementById('resultMain');
+    const resultSubEl = document.getElementById('resultSub');
+    const historyEl = document.getElementById('history');
+    const quickListEl = document.getElementById('quickList');
+    const convertBtn = document.getElementById('convertBtn');
+    const swapBtn = document.getElementById('swapBtn');
+    const history = [];
+
+    function populateCategories() {
+      categoryEl.innerHTML = Object.entries(categories)
+        .map(([key, value]) => `<option value="${key}">${value.label}</option>`)
+        .join('');
+    }
+
+    function populateUnits() {
+      const category = categories[categoryEl.value];
+      const options = Object.entries(category.units)
+        .map(([key, value]) => `<option value="${key}">${value.label}</option>`)
+        .join('');
+
+      fromUnitEl.innerHTML = options;
+      toUnitEl.innerHTML = options;
+
+      const keys = Object.keys(category.units);
+      fromUnitEl.value = keys[0];
+      toUnitEl.value = keys[1] || keys[0];
+
+      renderQuickList();
+      convert(false);
+    }
+
+    function convertTemperature(value, from, to) {
+      let celsius = value;
+      if (from === 'F') celsius = (value - 32) * 5 / 9;
+      if (from === 'K') celsius = value - 273.15;
+      if (to === 'C') return celsius;
+      if (to === 'F') return (celsius * 9 / 5) + 32;
+      if (to === 'K') return celsius + 273.15;
+      return value;
+    }
+
+    function doConvert(value, categoryKey, from, to) {
+      const category = categories[categoryKey];
+      if (categoryKey === 'teplota') return convertTemperature(value, from, to);
+      const fromFactor = category.units[from].factor;
+      const toFactor = category.units[to].factor;
+      return (value * fromFactor) / toFactor;
+    }
+
+    function formatNumber(value, precision = 6) {
+      if (!Number.isFinite(value)) return 'Neplatná hodnota';
+      return new Intl.NumberFormat('cs-CZ', {
+        maximumFractionDigits: precision,
+        minimumFractionDigits: 0
+      }).format(value);
+    }
+
+    function getUnitLabel(categoryKey, unitKey) {
+      return categories[categoryKey].units[unitKey].label;
+    }
+
+    function convert(saveToHistory = true) {
+      const value = parseFloat(inputValueEl.value);
+      const precision = Math.max(0, Math.min(12, parseInt(precisionEl.value || '6', 10)));
+      const categoryKey = categoryEl.value;
+      const from = fromUnitEl.value;
+      const to = toUnitEl.value;
+
+      if (!Number.isFinite(value)) {
+        resultMainEl.textContent = 'Zadej platné číslo';
+        resultSubEl.textContent = 'Například 1, 2.5 nebo 100.';
+        return;
+      }
+
+      const output = doConvert(value, categoryKey, from, to);
+      resultMainEl.textContent = `${formatNumber(output, precision)} ${to}`;
+      resultSubEl.textContent = `${formatNumber(value, precision)} ${from} = ${formatNumber(output, precision)} ${to}`;
+
+      if (saveToHistory) {
+        history.unshift({
+          text: `${formatNumber(value, precision)} ${getUnitLabel(categoryKey, from)} → ${formatNumber(output, precision)} ${getUnitLabel(categoryKey, to)}`
+        });
+        if (history.length > 12) history.pop();
+        renderHistory();
+      }
+    }
+
+    function renderHistory() {
+      if (!history.length) {
+        historyEl.innerHTML = '<div class="history-item muted">Historie je zatím prázdná.</div>';
+        return;
+      }
+      historyEl.innerHTML = history.map(item => `<div class="history-item">${item.text}</div>`).join('');
+    }
+
+    function renderQuickList() {
+      const categoryKey = categoryEl.value;
+      const category = categories[categoryKey];
+      quickListEl.innerHTML = category.quick.map(([from, to, value]) => {
+        const output = doConvert(value, categoryKey, from, to);
+        return `<div class="quick-item"><span>${formatNumber(value, 6)} ${from}</span><strong>${formatNumber(output, 6)} ${to}</strong></div>`;
+      }).join('');
+    }
+
+    categoryEl.addEventListener('change', populateUnits);
+    convertBtn.addEventListener('click', () => convert(true));
+    swapBtn.addEventListener('click', () => {
+      const tmp = fromUnitEl.value;
+      fromUnitEl.value = toUnitEl.value;
+      toUnitEl.value = tmp;
+      convert(true);
+    });
+
+    [fromUnitEl, toUnitEl, inputValueEl, precisionEl].forEach(el => {
+      el.addEventListener('input', () => convert(false));
+      el.addEventListener('change', () => convert(false));
+    });
+
+    populateCategories();
+    populateUnits();
+    renderHistory();
+  </script>
+</body>
+</html>

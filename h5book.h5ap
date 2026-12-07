@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="cs" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>H5Book v1.6 | Čtečka knih</title>
+    <!-- Tailwind CSS pro rychlé stylování -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Phosphor Icons pro elegantní ikonky -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        book: {
+                            bg: '#fcfcfc',
+                            text: '#333333',
+                            accent: '#6366f1', // Indigo 500
+                            darkBg: '#121212',
+                            darkText: '#e5e5e5',
+                            menu: '#f3f4f6',
+                            menuDark: '#1f2937'
+                        },
+                        sepia: {
+                            bg: '#f4ecd8',
+                            text: '#5b4636',
+                            menu: '#e8ddc5'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+                        serif: ['Georgia', 'ui-serif', 'serif'],
+                        mono: ['ui-monospace', 'SFMono-Regular', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --reader-font-size: 1.125rem; /* 18px výchozí */
+            --reader-line-height: 1.6;
+            --reader-font-family: 'Inter', sans-serif;
+            --reader-bg: #fcfcfc;
+            --reader-text: #333333;
+        }
+
+        body {
+            background-color: var(--reader-bg);
+            color: var(--reader-text);
+            transition: background-color 0.3s ease, color 0.3s ease;
+            overscroll-behavior-y: none; /* Zabraňuje pull-to-refresh na mobilech */
+        }
+
+        /* Skrytí scrollbaru pro čistší vzhled na desktopu, ale zachování funkcionality */
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Kontejner samotného obsahu knihy */
+        #book-content-container {
+            font-size: var(--reader-font-size);
+            line-height: var(--reader-line-height);
+            font-family: var(--reader-font-family);
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 2rem 1.5rem 6rem 1.5rem; /* Dolní padding kvůli menu */
+            min-height: 100vh;
+            word-wrap: break-word;
+        }
+
+        #book-content-container h1 { font-size: 2em; font-weight: bold; margin-bottom: 1em; margin-top: 1.5em; line-height: 1.2; }
+        #book-content-container h2 { font-size: 1.5em; font-weight: bold; margin-bottom: 0.8em; margin-top: 1.2em; line-height: 1.3; }
+        #book-content-container h3 { font-size: 1.25em; font-weight: bold; margin-bottom: 0.6em; margin-top: 1em; }
+        #book-content-container p { margin-bottom: 1em; text-align: justify; hyphens: auto; }
+        
+        /* Styly pro odkazy v knize */
+        #book-content-container a { color: #6366f1; text-decoration: underline; text-underline-offset: 2px; transition: color 0.2s; }
+        body.theme-dark #book-content-container a { color: #818cf8; }
+        body.theme-sepia #book-content-container a { color: #d97706; }
+        
+        #book-content-container img { max-width: 100%; height: auto; border-radius: 0.5rem; margin: 1em auto; display: block; }
+        #book-content-container pre { background: rgba(0,0,0,0.05); padding: 1em; border-radius: 0.5rem; overflow-x: auto; font-family: monospace; font-size: 0.9em; }
+        .dark #book-content-container pre { background: rgba(255,255,255,0.1); }
+        .sepia #book-content-container pre { background: rgba(0,0,0,0.05); }
+
+        /* Témata čtečky - definováno na body tagu pro globální dopad, ale overrideuje Tailwind bg */
+        body.theme-light { --reader-bg: #fcfcfc; --reader-text: #333333; }
+        body.theme-dark { --reader-bg: #121212; --reader-text: #e5e5e5; }
+        body.theme-sepia { --reader-bg: #f4ecd8; --reader-text: #5b4636; }
+
+        /* Styl pro UI overlay (nahrávací obrazovka, menu) - používá Tailwind třídy, ale barvy ladíme zde pro konzistenci s tématem */
+        .ui-panel {
+            background-color: white;
+            color: #333;
+        }
+        body.theme-dark .ui-panel { background-color: #1f2937; color: #f3f4f6; }
+        body.theme-sepia .ui-panel { background-color: #e8ddc5; color: #5b4636; border-color: #d8cdb5; }
+
+        /* Vlastní styl pro input range (posuvník velikosti) */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #6366f1;
+            cursor: pointer;
+            margin-top: -8px;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #d1d5db;
+            border-radius: 2px;
+        }
+        body.theme-dark input[type=range]::-webkit-slider-runnable-track { background: #4b5563; }
+        body.theme-sepia input[type=range]::-webkit-slider-runnable-track { background: #d8cdb5; }
+
+        /* Animace pro menu */
+        .menu-enter { transform: translateY(100%); opacity: 0; }
+        .menu-enter-active { transform: translateY(0); opacity: 1; transition: all 300ms ease-out; }
+        .menu-exit { transform: translateY(0); opacity: 1; }
+        .menu-exit-active { transform: translateY(100%); opacity: 0; transition: all 300ms ease-in; }
+    </style>
+</head>
+<body class="h-full antialiased font-sans flex flex-col theme-light overflow-hidden relative">
+
+    <!-- OVERLAY: Úvodní obrazovka pro nahrání souboru -->
+    <div id="upload-screen" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-book-bg dark:bg-book-darkBg sepia:bg-sepia-bg transition-colors duration-300">
+        <div class="text-center p-8 max-w-md w-full">
+            <div class="mb-6 flex justify-center">
+                <div class="w-24 h-24 bg-indigo-100 dark:bg-indigo-900/30 rounded-3xl flex items-center justify-center shadow-inner">
+                    <i class="ph ph-books text-5xl text-indigo-600 dark:text-indigo-400"></i>
+                </div>
+            </div>
+            <h1 class="text-3xl font-bold mb-2 text-book-text dark:text-book-darkText">H5Book <span class="text-lg text-indigo-500 font-normal">v1.6</span></h1>
+            <p class="text-gray-500 dark:text-gray-400 mb-8">Vaše osobní webová čtečka knih.</p>
+            
+            <div class="space-y-4">
+                <!-- Vizuální tlačítko (skrývá skutečný input file) -->
+                <button onclick="document.getElementById('file-input').click()" class="w-full py-4 px-6 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-semibold text-lg transition-all shadow-lg hover:shadow-indigo-500/30 flex items-center justify-center gap-2">
+                    <i class="ph ph-upload-simple text-xl"></i>
+                    Otevřít knihu (H5B / HTML / TXT)
+                </button>
+                <input type="file" id="file-input" accept=".html,.htm,.txt,.h5b" class="hidden">
+                
+                <p class="text-xs text-gray-400 dark:text-gray-500 mt-4">
+                    Soubory zůstávají pouze ve vašem prohlížeči.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- HLAVNÍ OBSAH: Čtečka -->
+    <div id="reader-view" class="hidden absolute inset-0 w-full h-full overflow-y-auto hide-scrollbar z-10 scroll-smooth">
+        <!-- Zde se vykreslí obsah knihy -->
+        <div id="book-content-container" class="relative z-10">
+            <!-- Obsah bude dynamicky vložen pomocí JS -->
+        </div>
+    </div>
+
+    <!-- HORNÍ LIŠTA (Skrytá během čtení) -->
+    <header id="top-bar" class="fixed top-0 left-0 right-0 z-40 ui-panel shadow-sm transform -translate-y-full transition-transform duration-300 ease-in-out border-b border-gray-200 dark:border-gray-700">
+        <div class="max-w-4xl mx-auto px-4 h-14 flex items-center justify-between">
+            <button onclick="closeBook()" class="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors" aria-label="Zavřít knihu">
+                <i class="ph ph-arrow-left text-xl"></i>
+            </button>
+            <h2 id="book-title" class="text-sm font-semibold truncate px-4 flex-1 text-center">Neznámý název</h2>
+            <button onclick="toggleMenu()" class="p-2 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition-colors" aria-label="Nastavení">
+                <i class="ph ph-faders text-xl"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- SPODNÍ MENU NASTAVENÍ (Skryté během čtení) -->
+    <div id="bottom-menu-overlay" class="fixed inset-0 z-30 bg-black/20 dark:bg-black/40 backdrop-blur-sm opacity-0 pointer-events-none transition-opacity duration-300" onclick="toggleMenu()"></div>
+    
+    <div id="bottom-menu" class="fixed bottom-0 left-0 right-0 z-40 ui-panel rounded-t-3xl shadow-[0_-10px_40px_rgba(0,0,0,0.1)] transform translate-y-full transition-transform duration-300 ease-in-out border-t border-gray-200 dark:border-gray-700 max-h-[80vh] overflow-y-auto">
+        <div class="max-w-md mx-auto p-6 space-y-8">
+            
+            <!-- Drátek pro vizuální naznačení tahání (pro mobily) -->
+            <div class="w-12 h-1.5 bg-gray-300 dark:bg-gray-600 rounded-full mx-auto -mt-2 mb-4"></div>
+
+            <!-- Témata -->
+            <div class="space-y-3">
+                <label class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Téma</label>
+                <div class="grid grid-cols-3 gap-3">
+                    <button onclick="setTheme('light')" id="btn-theme-light" class="theme-btn py-3 rounded-xl border-2 border-transparent bg-white text-gray-900 shadow-sm flex flex-col items-center gap-1 focus:outline-none">
+                        <div class="w-6 h-6 rounded-full border border-gray-200 bg-white"></div>
+                        <span class="text-sm font-medium">Světlé</span>
+                    </button>
+                    <button onclick="setTheme('sepia')" id="btn-theme-sepia" class="theme-btn py-3 rounded-xl border-2 border-transparent bg-[#f4ecd8] text-[#5b4636] shadow-sm flex flex-col items-center gap-1 focus:outline-none">
+                        <div class="w-6 h-6 rounded-full border border-[#d8cdb5] bg-[#f4ecd8]"></div>
+                        <span class="text-sm font-medium">Sépie</span>
+                    </button>
+                    <button onclick="setTheme('dark')" id="btn-theme-dark" class="theme-btn py-3 rounded-xl border-2 border-transparent bg-gray-900 text-white shadow-sm flex flex-col items-center gap-1 focus:outline-none">
+                        <div class="w-6 h-6 rounded-full border border-gray-700 bg-gray-800"></div>
+                        <span class="text-sm font-medium">Tmavé</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Písmo (Rodina) -->
+            <div class="space-y-3">
+                <label class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Písmo</label>
+                <div class="flex bg-black/5 dark:bg-white/5 rounded-xl p-1">
+                    <button onclick="setFontFamily('sans')" id="btn-font-sans" class="font-btn flex-1 py-2 rounded-lg font-sans font-medium text-sm transition-colors bg-white dark:bg-gray-800 shadow-sm text-indigo-600 dark:text-indigo-400">Bez patek</button>
+                    <button onclick="setFontFamily('serif')" id="btn-font-serif" class="font-btn flex-1 py-2 rounded-lg font-serif font-medium text-sm transition-colors text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white">Patkové</button>
+                </div>
+            </div>
+
+            <!-- Velikost textu -->
+            <div class="space-y-3">
+                <div class="flex justify-between items-center">
+                    <label class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Velikost textu</label>
+                    <span id="font-size-display" class="text-xs font-medium text-indigo-600 dark:text-indigo-400">18px</span>
+                </div>
+                <div class="flex items-center gap-4 px-2">
+                    <i class="ph ph-text-aa text-lg text-gray-400"></i>
+                    <input type="range" id="font-size-slider" min="12" max="32" value="18" step="1" oninput="changeFontSize(this.value)">
+                    <i class="ph ph-text-aa text-2xl text-gray-400"></i>
+                </div>
+            </div>
+
+            <!-- Řádkování -->
+             <div class="space-y-3">
+                <label class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Rozestup řádků</label>
+                <div class="grid grid-cols-3 gap-2 bg-black/5 dark:bg-white/5 rounded-xl p-1">
+                    <button onclick="setLineHeight(1.4)" id="btn-lh-14" class="lh-btn py-2 rounded-lg text-xl leading-none flex items-center justify-center text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"><i class="ph ph-list"></i></button>
+                    <button onclick="setLineHeight(1.6)" id="btn-lh-16" class="lh-btn py-2 rounded-lg text-xl leading-none flex items-center justify-center bg-white dark:bg-gray-800 shadow-sm text-indigo-600 dark:text-indigo-400 transition-colors"><i class="ph ph-list" style="transform: scaleY(1.2);"></i></button>
+                    <button onclick="setLineHeight(1.8)" id="btn-lh-18" class="lh-btn py-2 rounded-lg text-xl leading-none flex items-center justify-center text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"><i class="ph ph-list" style="transform: scaleY(1.4);"></i></button>
+                </div>
+            </div>
+            
+            <!-- Tlačítko pro návrat k obsahu -->
+            <button onclick="toggleMenu()" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-medium transition-colors mt-4">
+                Zpět ke čtení
+            </button>
+        </div>
+    </div>
+
+    <!-- Loader overlay -->
+    <div id="loader" class="hidden absolute inset-0 z-[60] bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm flex flex-col items-center justify-center">
+        <i class="ph ph-spinner-gap animate-spin text-5xl text-indigo-600 mb-4"></i>
+        <p class="text-gray-600 dark:text-gray-300 font-medium">Zpracovávám knihu...</p>
+    </div>
+
+    <script>
+        // DOM Elementy
+        const fileInput = document.getElementById('file-input');
+        const uploadScreen = document.getElementById('upload-screen');
+        const readerView = document.getElementById('reader-view');
+        const contentContainer = document.getElementById('book-content-container');
+        const bookTitle = document.getElementById('book-title');
+        const loader = document.getElementById('loader');
+        
+        // UI Menu Elementy
+        const topBar = document.getElementById('top-bar');
+        const bottomMenu = document.getElementById('bottom-menu');
+        const bottomMenuOverlay = document.getElementById('bottom-menu-overlay');
+        const fontSizeDisplay = document.getElementById('font-size-display');
+        
+        // Stavové proměnné
+        let currentFile = null;
+        let currentBookId = null;
+        let isMenuOpen = false;
+        
+        // --- IndexedDB Logika pro ukládání obsahu knihy ---
+        const dbName = "H5BookDB";
+        let db;
+
+        function initDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(dbName, 1);
+                request.onerror = (e) => reject("Chyba IndexedDB");
+                request.onsuccess = (e) => { db = e.target.result; resolve(); };
+                request.onupgradeneeded = (e) => {
+                    const database = e.target.result;
+                    if (!database.objectStoreNames.contains("activeBook")) {
+                        database.createObjectStore("activeBook", { keyPath: "id" });
+                    }
+                };
+            });
+        }
+
+        function saveBookToDB(bookId, title, content) {
+            if (!db) return;
+            const transaction = db.transaction(["activeBook"], "readwrite");
+            const store = transaction.objectStore("activeBook");
+            store.put({ id: "current", bookId: bookId, title: title, content: content });
+        }
+
+        function loadBookFromDB() {
+            return new Promise((resolve) => {
+                if (!db) return resolve(null);
+                const transaction = db.transaction(["activeBook"], "readonly");
+                const store = transaction.objectStore("activeBook");
+                const request = store.get("current");
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => resolve(null);
+            });
+        }
+
+        function clearBookFromDB() {
+            if (!db) return;
+            const transaction = db.transaction(["activeBook"], "readwrite");
+            const store = transaction.objectStore("activeBook");
+            store.delete("current");
+        }
+        
+        // Nastavení čtečky (výchozí)
+        const settings = {
+            theme: 'light', // light, dark, sepia
+            fontSize: 18,
+            fontFamily: 'sans', // sans, serif
+            lineHeight: 1.6
+        };
+
+        // Načtení nastavení z LocalStorage po spuštění
+        function loadSettings() {
+            const saved = localStorage.getItem('h5book-settings');
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    Object.assign(settings, parsed);
+                } catch (e) {
+                    console.error("Chyba při načítání nastavení", e);
+                }
+            }
+            applySettings();
+        }
+
+        function saveSettings() {
+            localStorage.setItem('h5book-settings', JSON.stringify(settings));
+        }
+
+        function applySettings() {
+            // Aplikace do CSS proměnných na :root
+            const root = document.documentElement;
+            root.style.setProperty('--reader-font-size', `${settings.fontSize}px`);
+            
+            // Aplikace rodiny písma
+            if(settings.fontFamily === 'sans') {
+                root.style.setProperty('--reader-font-family', "'Inter', ui-sans-serif, system-ui, sans-serif");
+            } else {
+                root.style.setProperty('--reader-font-family', "Georgia, ui-serif, serif");
+            }
+
+            // Aplikace řádkování
+            root.style.setProperty('--reader-line-height', settings.lineHeight);
+
+            // Aplikace tématu (nastaví třídu na body)
+            document.body.className = `h-full antialiased font-sans flex flex-col overflow-hidden relative theme-${settings.theme}`;
+            
+            // Pro případ, že jsme ve světlém/tmavém módu systému a chceme force téma
+            if(settings.theme === 'dark') {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+
+            // Aktualizace UI prvků v menu
+            updateMenuUI();
+        }
+
+        function updateMenuUI() {
+            // Téma tlačítka
+            document.querySelectorAll('.theme-btn').forEach(btn => btn.classList.remove('border-indigo-500'));
+            const activeThemeBtn = document.getElementById(`btn-theme-${settings.theme}`);
+            if(activeThemeBtn) activeThemeBtn.classList.add('border-indigo-500');
+
+            // Font tlačítka
+            document.querySelectorAll('.font-btn').forEach(btn => {
+                btn.classList.remove('bg-white', 'dark:bg-gray-800', 'shadow-sm', 'text-indigo-600', 'dark:text-indigo-400');
+                btn.classList.add('text-gray-600', 'dark:text-gray-300');
+            });
+            const activeFontBtn = document.getElementById(`btn-font-${settings.fontFamily}`);
+            if(activeFontBtn) {
+                activeFontBtn.classList.remove('text-gray-600', 'dark:text-gray-300');
+                activeFontBtn.classList.add('bg-white', 'dark:bg-gray-800', 'shadow-sm', 'text-indigo-600', 'dark:text-indigo-400');
+            }
+
+            // Line height tlačítka
+            document.querySelectorAll('.lh-btn').forEach(btn => {
+                btn.classList.remove('bg-white', 'dark:bg-gray-800', 'shadow-sm', 'text-indigo-600', 'dark:text-indigo-400');
+                btn.classList.add('text-gray-600', 'dark:text-gray-300');
+            });
+            const lhId = settings.lineHeight.toString().replace('.', '');
+            const activeLhBtn = document.getElementById(`btn-lh-${lhId}`);
+            if(activeLhBtn) {
+                activeLhBtn.classList.remove('text-gray-600', 'dark:text-gray-300');
+                activeLhBtn.classList.add('bg-white', 'dark:bg-gray-800', 'shadow-sm', 'text-indigo-600', 'dark:text-indigo-400');
+            }
+
+            // Posuvník
+            document.getElementById('font-size-slider').value = settings.fontSize;
+            fontSizeDisplay.textContent = `${settings.fontSize}px`;
+        }
+
+        // Funkce pro změnu nastavení z UI
+        window.setTheme = function(themeName) {
+            settings.theme = themeName;
+            applySettings();
+            saveSettings();
+        };
+
+        window.setFontFamily = function(family) {
+            settings.fontFamily = family;
+            applySettings();
+            saveSettings();
+        };
+
+        window.changeFontSize = function(size) {
+            settings.fontSize = parseInt(size);
+            applySettings();
+            saveSettings(); // Může být optimalizováno (debounce) pokud by se zasekávalo při tažení
+        };
+
+        window.setLineHeight = function(lh) {
+            settings.lineHeight = lh;
+            applySettings();
+            saveSettings();
+        }
+
+        // Navigace a UI logika
+        window.toggleMenu = function() {
+            isMenuOpen = !isMenuOpen;
+            
+            if (isMenuOpen) {
+                // Ukázat menu
+                topBar.classList.remove('-translate-y-full');
+                bottomMenu.classList.remove('translate-y-full');
+                bottomMenuOverlay.classList.remove('opacity-0', 'pointer-events-none');
+                bottomMenuOverlay.classList.add('opacity-100');
+            } else {
+                // Skrýt menu
+                topBar.classList.add('-translate-y-full');
+                bottomMenu.classList.add('translate-y-full');
+                bottomMenuOverlay.classList.remove('opacity-100');
+                bottomMenuOverlay.classList.add('opacity-0', 'pointer-events-none');
+            }
+        };
+
+        window.closeBook = function() {
+            // Skrýt čtečku, ukázat upload
+            readerView.classList.add('hidden');
+            uploadScreen.classList.remove('hidden');
+            
+            // Zavřít menu pokud je otevřené
+            if(isMenuOpen) toggleMenu();
+            
+            // Smazat knihu z databáze, abychom se při dalším startu vrátili na úvodní obrazovku
+            clearBookFromDB();
+            
+            // Vyčistit obsah
+            setTimeout(() => {
+                contentContainer.innerHTML = '';
+                currentFile = null;
+                currentBookId = null;
+                bookTitle.textContent = 'Neznámý název';
+                fileInput.value = ''; // Reset inputu aby šel nahrát znovu stejný soubor
+            }, 300);
+        };
+
+        // Zpracování souboru
+        fileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            currentFile = file;
+            currentBookId = `${file.name}-${file.size}`;
+            bookTitle.textContent = file.name.replace(/\.[^/.]+$/, ""); // Odstranění koncovky pro název
+            
+            // Ukázat loader
+            loader.classList.remove('hidden');
+
+            const reader = new FileReader();
+
+            reader.onload = function(e) {
+                const content = e.target.result;
+                
+                // Mírné zpoždění pro plynulost UI
+                setTimeout(() => {
+                    processFileContent(content, file.type, file.name);
+                }, 100);
+            };
+
+            reader.onerror = function() {
+                alert("Nepodařilo se přečíst soubor.");
+                loader.classList.add('hidden');
+            };
+
+            // Čtení jako text
+            reader.readAsText(file);
+        });
+
+        function processFileContent(content, mimeType, fileName) {
+            let processedHTML = '';
+            const ext = fileName.split('.').pop().toLowerCase();
+
+            if (ext === 'html' || ext === 'htm' || ext === 'h5b') {
+                // Zpracování HTML a H5B
+                // Snažíme se extrahovat jen <body> pokud existuje, abychom nenarušili naše styly
+                const bodyMatch = content.match(/<body[^>]*>([\s\S]*)<\/body>/i);
+                
+                if (bodyMatch && bodyMatch[1]) {
+                    processedHTML = bodyMatch[1];
+                } else {
+                    // Pokud nemá body tag, vezmeme celý obsah a pokusíme se odstranit hlavičku
+                    processedHTML = content.replace(/<head[^>]*>[\s\S]*<\/head>/i, '');
+                    // Odstranění DOCTYPE a html tagů
+                    processedHTML = processedHTML.replace(/<!DOCTYPE[^>]*>/i, '').replace(/<html[^>]*>/i, '').replace(/<\/html>/i, '');
+                }
+
+                // Bezpečnostní a stylová sanitizace (velmi základní pro naši potřebu)
+                // Odstranění scriptů a stylů z nahraného HTML, aby nenabouraly čtečku
+                processedHTML = processedHTML.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
+                processedHTML = processedHTML.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '');
+                
+            } else if (ext === 'txt') {
+                // Zpracování TXT (převod na odstavce)
+                // Rozdělení podle prázdných řádků pro odstavce
+                const paragraphs = content.split(/\r?\n\s*\r?\n/);
+                
+                // Pokud je soubor jeden dlouhý text bez prázdných řádků (např. linuxové konce řádků po jednom)
+                if(paragraphs.length < 5 && content.length > 1000) {
+                     const lines = content.split(/\r?\n/);
+                     processedHTML = lines.map(line => line.trim() ? `<p>${escapeHTML(line)}</p>` : '').join('');
+                } else {
+                    processedHTML = paragraphs.map(p => {
+                        const trimmed = p.trim();
+                        // Velmi primitivní detekce nadpisů (krátký řádek, možná velká písmena)
+                        if (trimmed.length > 0 && trimmed.length < 60 && !trimmed.includes('.') && trimmed === trimmed.toUpperCase()) {
+                            return `<h2>${escapeHTML(trimmed)}</h2>`;
+                        }
+                        return trimmed ? `<p>${escapeHTML(trimmed).replace(/\n/g, '<br>')}</p>` : '';
+                    }).join('');
+                }
+            } else {
+                 processedHTML = "<p class='text-red-500'>Nepodporovaný formát souboru.</p>";
+            }
+
+            // Vložení do kontejneru
+            contentContainer.innerHTML = processedHTML;
+
+            // Uložení celé knihy do IndexedDB, aby přežila restart aplikace v H5OS
+            saveBookToDB(currentBookId, bookTitle.textContent, processedHTML);
+
+            // Přechod na obrazovku čtečky
+            uploadScreen.classList.add('hidden');
+            readerView.classList.remove('hidden');
+            loader.classList.add('hidden');
+            
+            // Získání uložené pozice
+            const bookmarks = JSON.parse(localStorage.getItem('h5book-bookmarks') || '{}');
+            const savedProgress = bookmarks[currentBookId] || 0;
+
+            // Zpoždění pro vykreslení DOMu, abychom měli správný scrollHeight
+            setTimeout(() => {
+                const maxScroll = readerView.scrollHeight - readerView.clientHeight;
+                readerView.scrollTop = maxScroll > 0 ? savedProgress * maxScroll : 0;
+            }, 50);
+            
+            // Volitelně skrýt menu, pokud by bylo otevřené
+            if(isMenuOpen) toggleMenu();
+        }
+
+        // Helper pro bezpečný výpis textu
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, 
+                tag => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    "'": '&#39;',
+                    '"': '&quot;'
+                }[tag])
+            );
+        }
+
+        // Klávesové zkratky
+        document.addEventListener('keydown', (e) => {
+            if (readerView.classList.contains('hidden')) return; // Zkratky fungují jen při čtení
+            
+            if (e.key === 'Escape' || e.key === 'Esc') {
+                if(isMenuOpen) toggleMenu();
+                else closeBook();
+            }
+            // Zobrazit menu mezerníkem (pokud není posuvník zrovna potřeba, ale mezerník normálně scrolluje)
+            // Zkusme raději 'm' pro menu
+            if (e.key === 'm' || e.key === 'M') {
+                 toggleMenu();
+            }
+        });
+
+        // Interakce ve čtečce (odkazy, menu, stránkování dotykem/klikem na kraje)
+        readerView.addEventListener('click', (e) => {
+            // 1. Ochrana: pokud uživatel označuje text (kopírování), neprovádět akci kliknutí
+            if (window.getSelection().toString().length > 0) {
+                return; 
+            }
+
+            // 2. Kliknutí na odkaz uvnitř knihy
+            const link = e.target.closest('a');
+            if (link) {
+                const href = link.getAttribute('href');
+                if (href && href.startsWith('#')) {
+                    e.preventDefault(); // Zamezit výchozímu chování, rolovat budeme my uvnitř readerView
+                    const targetId = href.substring(1);
+                    const targetEl = document.getElementById(targetId) || document.querySelector(`[name="${targetId}"]`);
+                    
+                    if (targetEl) {
+                        // Hladké odrolování na danou kapitolu/kotvu
+                        readerView.scrollTo({
+                            top: targetEl.offsetTop - 40, // 40px rezerva z vrchu pro lepší čitelnost
+                            behavior: 'smooth'
+                        });
+                    }
+                } else if (href) {
+                    // Chování pro externí odkazy (otevřeme je v novém panelu, abychom nezavřeli knihu)
+                    e.preventDefault();
+                    window.open(href, '_blank');
+                }
+                return; // Odkaz zpracován, nepokračujeme na vyhodnocení menu
+            }
+
+            // 3. Stránkování nebo zobrazení menu podle pozice na obrazovce
+            const clickX = e.clientX;
+            const width = window.innerWidth;
+
+            if (clickX < width * 0.25) {
+                // Klik vlevo: Posun o obrazovku nahoru (předchozí stránka)
+                readerView.scrollBy({ top: -(window.innerHeight * 0.85), behavior: 'smooth' });
+            } else if (clickX > width * 0.75) {
+                // Klik vpravo: Posun o obrazovku dolů (další stránka)
+                readerView.scrollBy({ top: window.innerHeight * 0.85, behavior: 'smooth' });
+            } else {
+                // Klik doprostřed: Menu
+                toggleMenu();
+            }
+        });
+
+        // Inicializace
+        window.addEventListener('DOMContentLoaded', async () => {
+            loadSettings();
+            
+            loader.classList.remove('hidden');
+            loader.querySelector('p').textContent = "Obnovuji rozečtenou knihu...";
+            
+            try {
+                // Připojení k databázi a pokus o načtení poslední knihy
+                await initDB();
+                const savedBook = await loadBookFromDB();
+                
+                if (savedBook && savedBook.content) {
+                    // Obnovit knihu do paměti
+                    currentBookId = savedBook.bookId;
+                    bookTitle.textContent = savedBook.title;
+                    contentContainer.innerHTML = savedBook.content;
+                    
+                    uploadScreen.classList.add('hidden');
+                    readerView.classList.remove('hidden');
+                    
+                    // Získání uložené pozice
+                    const bookmarks = JSON.parse(localStorage.getItem('h5book-bookmarks') || '{}');
+                    const savedProgress = bookmarks[currentBookId] || 0;
+
+                    // Posunutí na správné místo po vykreslení DOMu
+                    setTimeout(() => {
+                        const maxScroll = readerView.scrollHeight - readerView.clientHeight;
+                        readerView.scrollTop = maxScroll > 0 ? savedProgress * maxScroll : 0;
+                    }, 50);
+                }
+            } catch (e) {
+                console.error("Nepodařilo se načíst databázi knih:", e);
+            } finally {
+                loader.classList.add('hidden');
+                loader.querySelector('p').textContent = "Zpracovávám knihu..."; // Reset textu pro upload
+            }
+        });
+
+        // Ukládání pozice čtení (záložka) - ukládáme procentuální pokrok
+        let scrollSaveTimeout;
+        readerView.addEventListener('scroll', () => {
+            if (!currentBookId || readerView.classList.contains('hidden')) return;
+            
+            clearTimeout(scrollSaveTimeout);
+            scrollSaveTimeout = setTimeout(() => {
+                const maxScroll = readerView.scrollHeight - readerView.clientHeight;
+                const progress = maxScroll > 0 ? (readerView.scrollTop / maxScroll) : 0;
+                
+                const bookmarks = JSON.parse(localStorage.getItem('h5book-bookmarks') || '{}');
+                bookmarks[currentBookId] = progress;
+                localStorage.setItem('h5book-bookmarks', JSON.stringify(bookmarks));
+            }, 300); // Uloží se 300ms po zastavení rolování
+        });
+
+    </script>
+</body>
+</html>

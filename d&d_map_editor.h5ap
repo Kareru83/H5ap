@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="appTitleText">D&D Hex/Čtvercový Mapový Editor</title>
+    <!-- Tailwind CSS pro stylování UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Konva.js pro pokročilou práci s HTML5 Canvas (Vrstvy, rotace, objekty) -->
+    <script src="https://unpkg.com/konva@9.3.6/konva.min.js"></script>
+    <!-- JSZip pro načítání a ukládání archivů -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- jsPDF pro export mapy do PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- FontAwesome pro ikony -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #1f2937; }
+        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+        .drag-item { cursor: grab; }
+        .drag-item:active { cursor: grabbing; }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-200 h-screen flex flex-col overflow-hidden text-sm font-sans">
+
+    <!-- Horní lišta / Nástroje -->
+    <div class="h-14 bg-gray-800 border-b border-gray-700 flex items-center justify-between px-4 shrink-0 shadow-lg z-20">
+        <div class="flex items-center gap-4">
+            <h1 class="text-lg font-bold text-emerald-400" data-i18n="appTitle"><i class="fa-solid fa-dragon mr-2"></i> D&D Map Editor</h1>
+            
+            <div class="h-6 w-px bg-gray-600 mx-2"></div>
+            
+            <button onclick="document.getElementById('loadJsonInput').click()" class="hover:text-white px-2 py-1 rounded hover:bg-gray-700 transition" data-i18n="loadProject"><i class="fa-solid fa-folder-open text-blue-400 mr-1"></i> Načíst</button>
+            <input type="file" id="loadJsonInput" class="hidden" accept=".json" onchange="app.loadProject(event)">
+            
+            <button onclick="app.saveProject()" class="hover:text-white px-2 py-1 rounded hover:bg-gray-700 transition" data-i18n="saveProject"><i class="fa-solid fa-floppy-disk text-blue-400 mr-1"></i> Uložit</button>
+            
+            <div class="h-6 w-px bg-gray-600 mx-2"></div>
+            
+            <button onclick="app.exportImage('jpeg')" class="hover:text-white px-2 py-1 rounded hover:bg-gray-700 transition"><i class="fa-solid fa-image text-purple-400 mr-1"></i> JPG</button>
+            <button onclick="app.exportImage('webp')" class="hover:text-white px-2 py-1 rounded hover:bg-gray-700 transition"><i class="fa-solid fa-image text-purple-400 mr-1"></i> WebP</button>
+            <button onclick="app.exportPDF()" class="hover:text-white px-2 py-1 rounded hover:bg-gray-700 transition"><i class="fa-solid fa-file-pdf text-red-400 mr-1"></i> PDF</button>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <label class="flex items-center gap-1 text-sm text-gray-400 cursor-pointer mr-2 hover:text-white transition">
+                <input type="checkbox" id="showCoords" onchange="app.toggleCoords(this.checked)" class="accent-emerald-500 w-4 h-4 cursor-pointer">
+                <span data-i18n="coords">Souřadnice</span>
+            </label>
+            <span class="text-gray-400 border-l border-gray-600 pl-3" data-i18n="gridSize">Síť (px):</span>
+            <input type="number" id="gridSize" value="100" min="10" step="10" onchange="app.changeGridSize(this.value)" class="w-16 bg-gray-700 text-white rounded px-2 py-1 outline-none border border-gray-600">
+            <select id="gridType" onchange="app.changeGridType(this.value)" class="bg-gray-700 text-white rounded px-2 py-1 outline-none border border-gray-600">
+                <option value="hex" data-i18n="optHex">Hexová (plochou nahoru)</option>
+                <option value="hex-pointy" data-i18n="optHexP">Hexová (špičkou nahoru)</option>
+                <option value="square" data-i18n="optSq">Čtvercová (standardní)</option>
+                <option value="square-iso" data-i18n="optSqIso">Čtvercová (kosočtverec/iso)</option>
+            </select>
+            
+            <div class="h-6 w-px bg-gray-600 mx-1"></div>
+            <!-- Přepínač jazyka -->
+            <button onclick="app.toggleLanguage()" class="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1 rounded transition font-semibold text-xs border border-gray-500 flex items-center">
+                <i class="fa-solid fa-globe mr-1"></i> <span id="langLabel">EN</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Hlavní pracovní plocha -->
+    <div class="flex-1 flex overflow-hidden relative">
+        
+        <!-- Levý panel: Knihovna (Assety) -->
+        <div class="w-72 bg-gray-800 border-r border-gray-700 flex flex-col z-10 shadow-lg">
+            <div class="p-3 border-b border-gray-700 bg-gray-800/50">
+                <h2 class="font-semibold text-gray-300 mb-2" data-i18n="layer1"><i class="fa-solid fa-layer-group mr-1"></i> 1. Vrstva: Terén (Moduly)</h2>
+                <div class="grid grid-cols-2 gap-2">
+                    <label class="text-center bg-emerald-600 hover:bg-emerald-500 cursor-pointer text-white py-1.5 rounded transition text-xs">
+                        <span data-i18n="folder"><i class="fa-solid fa-folder-plus mr-1"></i> Složka</span>
+                        <input type="file" class="hidden" webkitdirectory directory multiple onchange="app.loadAssets(event, 'terrain')">
+                    </label>
+                    <label class="text-center bg-emerald-700 hover:bg-emerald-600 cursor-pointer text-white py-1.5 rounded transition text-xs">
+                        <span data-i18n="zipArchive"><i class="fa-solid fa-file-zipper mr-1"></i> ZIP archiv</span>
+                        <input type="file" class="hidden" accept=".zip" onchange="app.loadZipAssets(event, 'terrain')">
+                    </label>
+                </div>
+            </div>
+            <div id="terrain-gallery" class="flex-1 overflow-y-auto p-2 grid grid-cols-2 gap-2 content-start bg-gray-900/30">
+                <p class="col-span-2 text-center text-gray-500 mt-4 text-xs" id="noTerrainText" data-i18n="noTerrain">Zatím nejsou načteny žádné terény.</p>
+            </div>
+
+            <div class="p-3 border-y border-gray-700 bg-gray-800/50">
+                <h2 class="font-semibold text-gray-300 mb-2" data-i18n="layer2"><i class="fa-solid fa-campground mr-1"></i> 2. Vrstva: Objekty (Volné)</h2>
+                <div class="grid grid-cols-2 gap-2">
+                    <label class="text-center bg-amber-600 hover:bg-amber-500 cursor-pointer text-white py-1.5 rounded transition text-xs">
+                        <span data-i18n="folder"><i class="fa-solid fa-folder-plus mr-1"></i> Složka</span>
+                        <input type="file" class="hidden" webkitdirectory directory multiple onchange="app.loadAssets(event, 'object')">
+                    </label>
+                    <label class="text-center bg-amber-700 hover:bg-amber-600 cursor-pointer text-white py-1.5 rounded transition text-xs">
+                        <span data-i18n="zipArchive"><i class="fa-solid fa-file-zipper mr-1"></i> ZIP archiv</span>
+                        <input type="file" class="hidden" accept=".zip" onchange="app.loadZipAssets(event, 'object')">
+                    </label>
+                </div>
+            </div>
+            <div id="object-gallery" class="h-1/3 overflow-y-auto p-2 grid grid-cols-3 gap-2 content-start bg-gray-900/30">
+                 <p class="col-span-3 text-center text-gray-500 mt-4 text-xs" id="noObjectsText" data-i18n="noObjects">Žádné objekty.</p>
+            </div>
+        </div>
+
+        <!-- Střední panel: Plátno (Canvas) -->
+        <div class="flex-1 relative bg-gray-950 overflow-hidden" id="canvas-container">
+            <div class="absolute top-2 left-2 z-10 pointer-events-none text-gray-500 text-xs bg-gray-900/80 p-2 rounded">
+                <p data-i18n="hint1"><i class="fa-solid fa-mouse"></i> Levé tlačítko: Výběr a přesun</p>
+                <p data-i18n="hint2"><i class="fa-solid fa-hand"></i> Střední tlačítko (Kolečko): Posun mapy</p>
+                <p data-i18n="hint3"><i class="fa-solid fa-magnifying-glass"></i> Rolování kolečkem: Zoom</p>
+            </div>
+            <div id="konva-holder" class="w-full h-full"></div>
+        </div>
+
+        <!-- Pravý panel: Inspektor a vlastnosti -->
+        <div class="w-72 bg-gray-800 border-l border-gray-700 flex flex-col z-10 shadow-lg">
+            <div class="p-3 border-b border-gray-700 bg-gray-800/50">
+                <h2 class="font-semibold text-gray-300" data-i18n="props"><i class="fa-solid fa-sliders mr-1"></i> Vlastnosti a Přehled</h2>
+            </div>
+            
+            <!-- Stav, kdy není nic vybráno (Zobrazuje seznam dílků) -->
+            <div id="inspector-empty" class="p-4 flex flex-col h-full overflow-hidden">
+                <div class="text-center text-gray-500 mb-4">
+                    <i class="fa-solid fa-layer-group text-2xl mb-2"></i>
+                    <p class="text-sm" data-i18n="nothingSel">Nic není vybráno.</p>
+                </div>
+                
+                <h3 class="text-xs uppercase tracking-wider text-gray-400 mb-2 border-b border-gray-700 pb-1 flex justify-between">
+                    <span data-i18n="usedTiles">Použité dílky na mapě</span>
+                </h3>
+                
+                <div id="used-tiles-list" class="flex-1 overflow-y-auto grid grid-cols-3 gap-2 content-start pr-1">
+                    <p class="col-span-3 text-center text-gray-600 text-xs mt-2 w-full" data-i18n="mapEmpty">Mapa je prázdná.</p>
+                </div>
+                
+                <button onclick="app.exportUsedTilesZip()" class="mt-4 bg-blue-600 hover:bg-blue-500 text-white py-2 rounded transition font-bold text-xs shrink-0 shadow-lg" data-i18n="saveUsedZip">
+                    <i class="fa-solid fa-download mr-1"></i> Uložit použité do ZIPu
+                </button>
+            </div>
+
+            <!-- Stav, kdy je vybrán objekt (Inspektor) -->
+            <div id="inspector-content" class="p-4 hidden flex-col gap-4 overflow-y-auto">
+                <div class="w-full h-32 bg-gray-900 rounded flex items-center justify-center p-2">
+                    <img id="ins-preview" src="" class="max-w-full max-h-full object-contain drop-shadow-lg">
+                </div>
+
+                <div class="flex flex-col gap-1">
+                    <span class="text-gray-400 text-xs uppercase tracking-wider" data-i18n="elemType">Typ elementu</span>
+                    <span id="ins-type" class="font-bold text-emerald-400">Terén</span>
+                </div>
+
+                <!-- Transformace Terénu -->
+                <div id="terrain-controls" class="flex flex-col gap-4">
+                    <div>
+                        <span class="text-gray-400 text-xs uppercase tracking-wider block mb-2" data-i18n="sizeCells">Velikost (Šířka x Výška v polích)</span>
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex-1 flex items-center justify-between bg-gray-900 border border-gray-700 rounded p-1">
+                                <button onclick="app.changeGridScale('x', -1)" class="w-6 h-6 flex items-center justify-center bg-gray-700 hover:bg-gray-600 rounded text-white"><i class="fa-solid fa-minus text-xs"></i></button>
+                                <span id="ins-grid-scale-x" class="font-bold text-emerald-400">1</span>
+                                <button onclick="app.changeGridScale('x', 1)" class="w-6 h-6 flex items-center justify-center bg-gray-700 hover:bg-gray-600 rounded text-white"><i class="fa-solid fa-plus text-xs"></i></button>
+                            </div>
+                            <span class="text-gray-500 font-bold">x</span>
+                            <div class="flex-1 flex items-center justify-between bg-gray-900 border border-gray-700 rounded p-1">
+                                <button onclick="app.changeGridScale('y', -1)" class="w-6 h-6 flex items-center justify-center bg-gray-700 hover:bg-gray-600 rounded text-white"><i class="fa-solid fa-minus text-xs"></i></button>
+                                <span id="ins-grid-scale-y" class="font-bold text-emerald-400">1</span>
+                                <button onclick="app.changeGridScale('y', 1)" class="w-6 h-6 flex items-center justify-center bg-gray-700 hover:bg-gray-600 rounded text-white"><i class="fa-solid fa-plus text-xs"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <span class="text-gray-400 text-xs uppercase tracking-wider block mb-2" data-i18n="rotStep">Rotace (kroková)</span>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="app.rotateSelected(-1)" class="bg-gray-700 hover:bg-gray-600 py-2 rounded text-center"><i class="fa-solid fa-rotate-left"></i> <span id="rot-step-left">-60°</span></button>
+                            <button onclick="app.rotateSelected(1)" class="bg-gray-700 hover:bg-gray-600 py-2 rounded text-center"><i class="fa-solid fa-rotate-right"></i> <span id="rot-step-right">+60°</span></button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Transformace Objektů -->
+                <div id="object-controls" class="flex flex-col gap-2">
+                    <span class="text-gray-400 text-xs uppercase tracking-wider" data-i18n="rotScale">Rotace a Měřítko</span>
+                    <label class="flex justify-between items-center text-sm">
+                        <span data-i18n="rot1">Rotace (1°):</span>
+                        <input type="number" id="ins-rot" value="0" step="1" onchange="app.applyInspectorParams()" class="w-20 bg-gray-900 border border-gray-600 rounded px-2 py-1 text-right outline-none focus:border-amber-500">
+                    </label>
+                    <input type="range" id="ins-rot-slider" min="0" max="360" value="0" step="1" oninput="document.getElementById('ins-rot').value = this.value; app.applyInspectorParams()" class="w-full accent-amber-500">
+                    
+                    <label class="flex justify-between items-center text-sm mt-2">
+                        <span data-i18n="zoom">Velikost (Zoom):</span>
+                        <input type="number" id="ins-scale" value="1" step="0.1" onchange="app.applyInspectorParams()" class="w-20 bg-gray-900 border border-gray-600 rounded px-2 py-1 text-right outline-none focus:border-amber-500">
+                    </label>
+                </div>
+
+                <div class="h-px bg-gray-700 my-1"></div>
+
+                <!-- Zobrazit / Skrýt -->
+                <button onclick="app.toggleSelectedVisibility()" id="ins-vis-btn" class="bg-gray-700 hover:bg-gray-600 py-2 rounded text-sm transition font-semibold" data-i18n="hideTile">
+                    <i class="fa-solid fa-eye-slash mr-1"></i> Skrýt dílek
+                </button>
+
+                <!-- Vrstvy -->
+                <div class="flex flex-col gap-2 mt-2">
+                    <span class="text-gray-400 text-xs uppercase tracking-wider" data-i18n="layerOrder">Pořadí vrstvy</span>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="app.moveSelected('up')" class="bg-gray-700 hover:bg-gray-600 py-1.5 rounded text-xs" data-i18n="up"><i class="fa-solid fa-arrow-up mr-1"></i> Výš</button>
+                        <button onclick="app.moveSelected('down')" class="bg-gray-700 hover:bg-gray-600 py-1.5 rounded text-xs" data-i18n="down"><i class="fa-solid fa-arrow-down mr-1"></i> Níž</button>
+                        <button onclick="app.moveSelected('top')" class="bg-gray-700 hover:bg-gray-600 py-1.5 rounded text-xs" data-i18n="toTop"><i class="fa-solid fa-angles-up mr-1"></i> Zcela nahoru</button>
+                        <button onclick="app.moveSelected('bottom')" class="bg-gray-700 hover:bg-gray-600 py-1.5 rounded text-xs" data-i18n="toBottom"><i class="fa-solid fa-angles-down mr-1"></i> Zcela dolů</button>
+                    </div>
+                </div>
+
+                <!-- Smazat -->
+                <button onclick="app.deleteSelected()" class="mt-4 bg-red-600/20 text-red-400 border border-red-900 hover:bg-red-600 hover:text-white py-2 rounded transition font-bold" data-i18n="remove">
+                    <i class="fa-solid fa-trash-can mr-1"></i> Odstranit z mapy
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notifikace -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        const translations = {
+            cs: {
+                appTitleText: "D&D Hex/Čtvercový Mapový Editor",
+                appTitle: '<i class="fa-solid fa-dragon mr-2"></i> D&D Map Editor',
+                loadProject: '<i class="fa-solid fa-folder-open text-blue-400 mr-1"></i> Načíst',
+                saveProject: '<i class="fa-solid fa-floppy-disk text-blue-400 mr-1"></i> Uložit',
+                coords: "Souřadnice",
+                gridSize: "Síť (px):",
+                optHex: "Hexová (plochou nahoru)",
+                optHexP: "Hexová (špičkou nahoru)",
+                optSq: "Čtvercová (standardní)",
+                optSqIso: "Čtvercová (kosočtverec/iso)",
+                layer1: '<i class="fa-solid fa-layer-group mr-1"></i> 1. Vrstva: Terén (Moduly)',
+                layer2: '<i class="fa-solid fa-campground mr-1"></i> 2. Vrstva: Objekty (Volné)',
+                folder: '<i class="fa-solid fa-folder-plus mr-1"></i> Složka',
+                zipArchive: '<i class="fa-solid fa-file-zipper mr-1"></i> ZIP archiv',
+                noTerrain: "Zatím nejsou načteny žádné terény.",
+                noObjects: "Žádné objekty.",
+                hint1: '<i class="fa-solid fa-mouse"></i> Levé tlačítko: Výběr a přesun',
+                hint2: '<i class="fa-solid fa-hand"></i> Střední tlačítko (Kolečko): Posun mapy',
+                hint3: '<i class="fa-solid fa-magnifying-glass"></i> Rolování kolečkem: Zoom',
+                props: '<i class="fa-solid fa-sliders mr-1"></i> Vlastnosti a Přehled',
+                nothingSel: "Nic není vybráno.",
+                usedTiles: "Použité dílky na mapě",
+                mapEmpty: "Mapa je prázdná.",
+                saveUsedZip: '<i class="fa-solid fa-download mr-1"></i> Uložit použité do ZIPu',
+                elemType: "Typ elementu",
+                terrain: "Terén",
+                object: "Objekt",
+                sizeCells: "Velikost (Šířka x Výška v polích)",
+                rotStep: "Rotace (kroková)",
+                rotScale: "Rotace a Měřítko",
+                rot1: "Rotace (1°):",
+                zoom: "Velikost (Zoom):",
+                hideTile: '<i class="fa-solid fa-eye-slash mr-1"></i> Skrýt dílek',
+                showTile: '<i class="fa-solid fa-eye mr-1"></i> Zobrazit dílek',
+                layerOrder: "Pořadí vrstvy",
+                up: '<i class="fa-solid fa-arrow-up mr-1"></i> Výš',
+                down: '<i class="fa-solid fa-arrow-down mr-1"></i> Níž',
+                toTop: '<i class="fa-solid fa-angles-up mr-1"></i> Zcela nahoru',
+                toBottom: '<i class="fa-solid fa-angles-down mr-1"></i> Zcela dolů',
+                remove: '<i class="fa-solid fa-trash-can mr-1"></i> Odstranit z mapy',
+                tPos: "Pozice: ",
+                tClickList: "Klikněte pro seznam instancí",
+                tInstance: "Instance #",
+                msgLoaded: "Obrázky ze složky byly načteny.",
+                msgZipLoaded: "ZIP načten: {0} obrázků.",
+                msgZipError: "Chyba při načítání ZIP archivu.",
+                msgCentered: "Dílek byl vycentrován do pohledu.",
+                msgEmptyExport: "Mapa je prázdná, není co exportovat.",
+                msgExportAs: "Mapa úspěšně exportována jako {0}.",
+                msgExportPDF: "Mapa úspěšně exportována do PDF.",
+                msgNoUsedTiles: "Na mapě nejsou použity žádné dílky k uložení.",
+                msgZipSaved: "Dílky úspěšně uloženy do ZIP archivu.",
+                msgZipGenError: "Nastala chyba při generování ZIP archivu.",
+                msgProjSaved: "Projekt úspěšně uložen do souboru.",
+                msgProjLoaded: "Projekt byl úspěšně načten.",
+                msgProjError: "Chyba při načítání souboru (špatný formát)."
+            },
+            en: {
+                appTitleText: "D&D Hex/Square Map Editor",
+                appTitle: '<i class="fa-solid fa-dragon mr-2"></i> D&D Map Editor',
+                loadProject: '<i class="fa-solid fa-folder-open text-blue-400 mr-1"></i> Load',
+                saveProject: '<i class="fa-solid fa-floppy-disk text-blue-400 mr-1"></i> Save',
+                coords: "Coords",
+                gridSize: "Grid (px):",
+                optHex: "Hex (Flat-Top)",
+                optHexP: "Hex (Pointy-Top)",
+                optSq: "Square (Standard)",
+                optSqIso: "Square (Isometric)",
+                layer1: '<i class="fa-solid fa-layer-group mr-1"></i> Layer 1: Terrain',
+                layer2: '<i class="fa-solid fa-campground mr-1"></i> Layer 2: Objects',
+                folder: '<i class="fa-solid fa-folder-plus mr-1"></i> Folder',
+                zipArchive: '<i class="fa-solid fa-file-zipper mr-1"></i> ZIP Archive',
+                noTerrain: "No terrain loaded yet.",
+                noObjects: "No objects.",
+                hint1: '<i class="fa-solid fa-mouse"></i> Left Click: Select & Move',
+                hint2: '<i class="fa-solid fa-hand"></i> Middle Click (Wheel): Pan',
+                hint3: '<i class="fa-solid fa-magnifying-glass"></i> Mouse Wheel: Zoom',
+                props: '<i class="fa-solid fa-sliders mr-1"></i> Properties & Overview',
+                nothingSel: "Nothing selected.",
+                usedTiles: "Used tiles on map",
+                mapEmpty: "Map is empty.",
+                saveUsedZip: '<i class="fa-solid fa-download mr-1"></i> Save Used to ZIP',
+                elemType: "Element Type",
+                terrain: "Terrain",
+                object: "Object",
+                sizeCells: "Size (W x H cells)",
+                rotStep: "Rotation (Stepped)",
+                rotScale: "Rotation & Scale",
+                rot1: "Rotation (1°):",
+                zoom: "Size (Zoom):",
+                hideTile: '<i class="fa-solid fa-eye-slash mr-1"></i> Hide Tile',
+                showTile: '<i class="fa-solid fa-eye mr-1"></i> Show Tile',
+                layerOrder: "Layer Order",
+                up: '<i class="fa-solid fa-arrow-up mr-1"></i> Up',
+                down: '<i class="fa-solid fa-arrow-down mr-1"></i> Down',
+                toTop: '<i class="fa-solid fa-angles-up mr-1"></i> To Front',
+                toBottom: '<i class="fa-solid fa-angles-down mr-1"></i> To Back',
+                remove: '<i class="fa-solid fa-trash-can mr-1"></i> Remove from Map',
+                tPos: "Pos: ",
+                tClickList: "Click for instances list",
+                tInstance: "Instance #",
+                msgLoaded: "Folder images loaded.",
+                msgZipLoaded: "ZIP loaded: {0} images.",
+                msgZipError: "Error loading ZIP archive.",
+                msgCentered: "Tile centered to view.",
+                msgEmptyExport: "Map is empty, nothing to export.",
+                msgExportAs: "Map successfully exported as {0}.",
+                msgExportPDF: "Map successfully exported to PDF.",
+                msgNoUsedTiles: "No tiles used on map to save.",
+                msgZipSaved: "Tiles successfully saved to ZIP.",
+                msgZipGenError: "Error generating ZIP archive.",
+                msgProjSaved: "Project successfully saved to file.",
+                msgProjLoaded: "Project successfully loaded.",
+                msgProjError: "Error loading file (bad format)."
+            }
+        };
+
+        const app = {
+            lang: 'cs',
+            stage: null,
+            gridLayer: null,
+            terrainLayer: null,
+            objectLayer: null,
+            transformerLayer: null,
+            transformer: null,
+            
+            gridType: 'hex',
+            hexRadius: 50,
+            squareSize: 100,
+            showCoords: false,
+            
+            draggedImageData: null,
+            selectedNode: null,
+
+            init() {
+                const container = document.getElementById('canvas-container');
+                
+                this.stage = new Konva.Stage({
+                    container: 'konva-holder',
+                    width: container.offsetWidth,
+                    height: container.offsetHeight,
+                    draggable: true 
+                });
+
+                this.gridLayer = new Konva.Layer();
+                this.terrainLayer = new Konva.Layer();
+                this.objectLayer = new Konva.Layer();
+                this.transformerLayer = new Konva.Layer();
+
+                this.stage.add(this.gridLayer);
+                this.stage.add(this.terrainLayer);
+                this.stage.add(this.objectLayer);
+                this.stage.add(this.transformerLayer);
+
+                this.transformer = new Konva.Transformer({
+                    borderStroke: '#10b981',
+                    borderStrokeWidth: 2,
+                    anchorStroke: '#10b981',
+                    anchorFill: '#fff',
+                    anchorSize: 10,
+                    rotationSnaps: [0, 45, 90, 135, 180, 225, 270, 315]
+                });
+                this.transformerLayer.add(this.transformer);
+
+                this.setupCanvasEvents();
+                this.drawGrid();
+                this.updateLanguage();
+
+                window.addEventListener('resize', () => {
+                    const cnt = document.getElementById('canvas-container');
+                    this.stage.width(cnt.offsetWidth);
+                    this.stage.height(cnt.offsetHeight);
+                    this.drawGrid();
+                });
+            },
+
+            // --- Jazyk (i18n) ---
+            t(key, ...args) {
+                let text = translations[this.lang][key] || key;
+                args.forEach((arg, i) => {
+                    text = text.replace(`{${i}}`, arg);
+                });
+                return text;
+            },
+
+            toggleLanguage() {
+                this.lang = this.lang === 'cs' ? 'en' : 'cs';
+                document.getElementById('langLabel').innerText = this.lang === 'cs' ? 'EN' : 'CZ';
+                this.updateLanguage();
+            },
+
+            updateLanguage() {
+                const dict = translations[this.lang];
+                document.querySelectorAll('[data-i18n]').forEach(el => {
+                    const key = el.getAttribute('data-i18n');
+                    if (dict[key]) {
+                        if (el.tagName === 'TITLE') document.title = dict[key];
+                        else el.innerHTML = dict[key];
+                    }
+                });
+                
+                // Překreslení dynamických textů v UI
+                if (this.selectedNode) this.updateInspectorFields();
+                else this.updateUsedTilesView();
+
+                // Překreslení mřížky, pokud bylo tlačítko grid změněno
+                const isHex = this.gridType.startsWith('hex');
+                document.getElementById('rot-step-left').innerText = isHex ? '-60°' : '-90°';
+                document.getElementById('rot-step-right').innerText = isHex ? '+60°' : '+90°';
+            },
+
+            setupCanvasEvents() {
+                const container = document.getElementById('canvas-container');
+                container.addEventListener('dragover', (e) => { e.preventDefault(); });
+
+                container.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    if (!this.draggedImageData) return;
+
+                    this.stage.setPointersPositions(e);
+                    const pointerPosition = this.stage.getPointerPosition();
+                    const transform = this.stage.getAbsoluteTransform().copy();
+                    transform.invert();
+                    const stagePos = transform.point(pointerPosition);
+
+                    this.placeImageOnCanvas(this.draggedImageData, stagePos.x, stagePos.y);
+                });
+
+                this.stage.on('click tap', (e) => {
+                    if (e.target === this.stage) this.selectNode(null);
+                });
+
+                this.stage.on('mousedown', (e) => {
+                    if (e.evt.button === 1) { 
+                        this.stage.draggable(true);
+                        document.body.style.cursor = 'grabbing';
+                    } else {
+                        this.stage.draggable(false);
+                    }
+                });
+                this.stage.on('mouseup', () => { 
+                    this.stage.draggable(false); 
+                    document.body.style.cursor = 'default';
+                });
+
+                this.stage.on('wheel', (e) => {
+                    e.evt.preventDefault();
+                    const scaleBy = 1.1;
+                    const oldScale = this.stage.scaleX();
+                    const pointer = this.stage.getPointerPosition();
+
+                    const mousePointTo = {
+                        x: (pointer.x - this.stage.x()) / oldScale,
+                        y: (pointer.y - this.stage.y()) / oldScale,
+                    };
+
+                    const newScale = e.evt.deltaY > 0 ? oldScale / scaleBy : oldScale * scaleBy;
+                    this.stage.scale({ x: newScale, y: newScale });
+
+                    const newPos = {
+                        x: pointer.x - mousePointTo.x * newScale,
+                        y: pointer.y - mousePointTo.y * newScale,
+                    };
+                    this.stage.position(newPos);
+                    this.drawGrid();
+                });
+
+                this.transformer.on('transform', () => {
+                    if (this.selectedNode) this.updateInspectorFields();
+                });
+            },
+
+            showToast(message, type = 'info') {
+                const toast = document.createElement('div');
+                const bgColor = type === 'error' ? 'bg-red-600' : 'bg-emerald-600';
+                toast.className = `${bgColor} text-white px-4 py-2 rounded shadow-lg transition-all duration-300 transform translate-y-4 opacity-0`;
+                toast.innerText = message;
+                document.getElementById('toast-container').appendChild(toast);
+                
+                setTimeout(() => { toast.classList.remove('translate-y-4', 'opacity-0'); }, 10);
+                setTimeout(() => { 
+                    toast.classList.add('translate-y-4', 'opacity-0'); 
+                    setTimeout(() => toast.remove(), 300); 
+                }, 3000);
+            },
+
+            toggleCoords(visible) {
+                this.showCoords = visible;
+                this.drawGrid();
+            },
+
+            changeGridSize(val) {
+                const size = parseInt(val);
+                if (size && size >= 10) {
+                    this.squareSize = size;
+                    this.hexRadius = size / 2;
+                    this.drawGrid();
+                }
+            },
+
+            changeGridType(type) {
+                this.gridType = type;
+                const isHex = type.startsWith('hex');
+                document.getElementById('rot-step-left').innerText = isHex ? '-60°' : '-90°';
+                document.getElementById('rot-step-right').innerText = isHex ? '+60°' : '+90°';
+                this.drawGrid();
+            },
+
+            drawGrid() {
+                this.gridLayer.destroyChildren();
+                const scale = this.stage.scaleX();
+                const viewRect = {
+                    x: -this.stage.x() / scale - 1000,
+                    y: -this.stage.y() / scale - 1000,
+                    width: this.stage.width() / scale + 2000,
+                    height: this.stage.height() / scale + 2000
+                };
+
+                const strokeColor = 'rgba(255, 255, 255, 0.1)';
+
+                if (this.gridType === 'hex') {
+                    const r = this.hexRadius;
+                    const hDist = 1.5 * r;
+                    const vDist = Math.sqrt(3) * r;
+                    const startQ = Math.floor(viewRect.x / hDist) - 1;
+                    const endQ = Math.ceil((viewRect.x + viewRect.width) / hDist) + 1;
+                    const startR = Math.floor(viewRect.y / vDist) - 1;
+                    const endR = Math.ceil((viewRect.y + viewRect.height) / vDist) + 1;
+
+                    for (let q = startQ; q <= endQ; q++) {
+                        for (let row = startR; row <= endR; row++) {
+                            let cx = hDist * q;
+                            let cy = vDist * (row + 0.5 * (q & 1));
+                            let hex = new Konva.RegularPolygon({ x: cx, y: cy, sides: 6, radius: r, stroke: strokeColor, strokeWidth: 1, rotation: 90 });
+                            this.gridLayer.add(hex);
+                            if (this.showCoords) {
+                                this.gridLayer.add(new Konva.Text({ x: cx - 15, y: cy - 6, text: `${this.colToLetter(q)}${row}`, fill: 'rgba(255,255,255,0.3)', fontSize: 10, align: 'center', width: 30 }));
+                            }
+                        }
+                    }
+                } else if (this.gridType === 'hex-pointy') {
+                    const r = this.hexRadius;
+                    const hDist = Math.sqrt(3) * r;
+                    const vDist = 1.5 * r;
+                    const startQ = Math.floor(viewRect.x / hDist) - 1;
+                    const endQ = Math.ceil((viewRect.x + viewRect.width) / hDist) + 1;
+                    const startR = Math.floor(viewRect.y / vDist) - 1;
+                    const endR = Math.ceil((viewRect.y + viewRect.height) / vDist) + 1;
+
+                    for (let row = startR; row <= endR; row++) {
+                        for (let q = startQ; q <= endQ; q++) {
+                            let cx = hDist * (q + 0.5 * (row & 1));
+                            let cy = vDist * row;
+                            let hex = new Konva.RegularPolygon({ x: cx, y: cy, sides: 6, radius: r, stroke: strokeColor, strokeWidth: 1, rotation: 0 });
+                            this.gridLayer.add(hex);
+                            if (this.showCoords) {
+                                this.gridLayer.add(new Konva.Text({ x: cx - 15, y: cy - 6, text: `${this.colToLetter(q)}${row}`, fill: 'rgba(255,255,255,0.3)', fontSize: 10, align: 'center', width: 30 }));
+                            }
+                        }
+                    }
+                } else if (this.gridType === 'square') {
+                    const s = this.squareSize;
+                    const startX = Math.floor(viewRect.x / s) * s;
+                    const startY = Math.floor(viewRect.y / s) * s;
+                    const endX = viewRect.x + viewRect.width;
+                    const endY = viewRect.y + viewRect.height;
+
+                    for (let x = startX; x <= endX; x += s) this.gridLayer.add(new Konva.Line({ points: [x, viewRect.y, x, endY], stroke: strokeColor, strokeWidth: 1 }));
+                    for (let y = startY; y <= endY; y += s) this.gridLayer.add(new Konva.Line({ points: [viewRect.x, y, endX, y], stroke: strokeColor, strokeWidth: 1 }));
+
+                    if (this.showCoords) {
+                        for (let c = Math.floor(viewRect.x / s); c <= Math.ceil((viewRect.x + viewRect.width) / s); c++) {
+                            for (let r = Math.floor(viewRect.y / s); r <= Math.ceil((viewRect.y + viewRect.height) / s); r++) {
+                                this.gridLayer.add(new Konva.Text({ x: c * s + 4, y: r * s + 4, text: `${this.colToLetter(c)}${r}`, fill: 'rgba(255,255,255,0.3)', fontSize: 10 }));
+                            }
+                        }
+                    }
+                } else if (this.gridType === 'square-iso') {
+                    const s = this.squareSize;
+                    const step = s * Math.sqrt(2);
+                    const c1_min = Math.floor((viewRect.y - (viewRect.x + viewRect.width)) / step) * step;
+                    const c1_max = Math.ceil(((viewRect.y + viewRect.height) - viewRect.x) / step) * step;
+                    const c2_min = Math.floor((viewRect.y + viewRect.x) / step) * step;
+                    const c2_max = Math.ceil(((viewRect.y + viewRect.height) + (viewRect.x + viewRect.width)) / step) * step;
+
+                    for (let c = c1_min; c <= c1_max; c += step) {
+                        let p1x = viewRect.x; let p1y = viewRect.x + c;
+                        let p2x = viewRect.x + viewRect.width; let p2y = viewRect.x + viewRect.width + c;
+                        this.gridLayer.add(new Konva.Line({ points: [p1x, p1y, p2x, p2y], stroke: strokeColor, strokeWidth: 1 }));
+                    }
+                    for (let c = c2_min; c <= c2_max; c += step) {
+                        let p1x = viewRect.x; let p1y = -viewRect.x + c;
+                        let p2x = viewRect.x + viewRect.width; let p2y = -(viewRect.x + viewRect.width) + c;
+                        this.gridLayer.add(new Konva.Line({ points: [p1x, p1y, p2x, p2y], stroke: strokeColor, strokeWidth: 1 }));
+                    }
+
+                    if (this.showCoords) {
+                        const invAngle = Math.PI / 4;
+                        const cosInv = Math.cos(invAngle); const sinInv = Math.sin(invAngle);
+                        const pts = [ {x: viewRect.x, y: viewRect.y}, {x: viewRect.x + viewRect.width, y: viewRect.y}, {x: viewRect.x, y: viewRect.y + viewRect.height}, {x: viewRect.x + viewRect.width, y: viewRect.y + viewRect.height} ];
+                        let minC = Infinity, maxC = -Infinity, minR = Infinity, maxR = -Infinity;
+                        pts.forEach(p => {
+                            const ix = p.x * cosInv - p.y * sinInv; const iy = p.x * sinInv + p.y * cosInv;
+                            minC = Math.min(minC, Math.floor(ix/s)); maxC = Math.max(maxC, Math.floor(ix/s));
+                            minR = Math.min(minR, Math.floor(iy/s)); maxR = Math.max(maxR, Math.floor(iy/s));
+                        });
+                        const angle = -Math.PI / 4; const cos = Math.cos(angle); const sin = Math.sin(angle);
+                        for (let c = minC; c <= maxC; c++) {
+                            for (let r = minR; r <= maxR; r++) {
+                                let isoX = c * s; let isoY = r * s;
+                                let scrX = isoX * cos - isoY * sin; let scrY = isoX * sin + isoY * cos;
+                                this.gridLayer.add(new Konva.Text({ x: scrX - 15, y: scrY + s/2 - 6, text: `${this.colToLetter(c)}${r}`, fill: 'rgba(255,255,255,0.3)', fontSize: 10, align: 'center', width: 30 }));
+                            }
+                        }
+                    }
+                }
+                this.gridLayer.draw();
+            },
+
+            colToLetter(col) {
+                let prefix = col < 0 ? "-" : "";
+                let absCol = Math.abs(col);
+                let result = "";
+                do {
+                    result = String.fromCharCode(65 + (absCol % 26)) + result;
+                    absCol = Math.floor(absCol / 26) - 1;
+                } while (absCol >= 0);
+                return prefix + result;
+            },
+
+            getCoordString(x, y) {
+                if (this.gridType === 'square') {
+                    let col = Math.floor(x / this.squareSize);
+                    let row = Math.floor(y / this.squareSize);
+                    return `${this.colToLetter(col)}${row}`;
+                } else if (this.gridType === 'hex') {
+                    let q = Math.round(x / (1.5 * this.hexRadius));
+                    let row = Math.round(y / (Math.sqrt(3) * this.hexRadius) - 0.5 * (q & 1));
+                    return `${this.colToLetter(q)}${row}`;
+                } else if (this.gridType === 'hex-pointy') {
+                    let row = Math.round(y / (1.5 * this.hexRadius));
+                    let q = Math.round(x / (Math.sqrt(3) * this.hexRadius) - 0.5 * (row & 1));
+                    return `${this.colToLetter(q)}${row}`;
+                } else if (this.gridType === 'square-iso') {
+                    const angle = Math.PI / 4; 
+                    const rx = x * Math.cos(angle) - y * Math.sin(angle);
+                    const ry = x * Math.sin(angle) + y * Math.cos(angle);
+                    let col = Math.floor(rx / this.squareSize);
+                    let row = Math.floor(ry / this.squareSize);
+                    return `${this.colToLetter(col)}${row}`;
+                }
+                return `[${Math.round(x)}, ${Math.round(y)}]`;
+            },
+
+            snapCoordinates(x, y, w = null, h = null, rotation = 0) {
+                if (this.gridType === 'hex') {
+                    const q_frac = (2/3 * x) / this.hexRadius;
+                    const r_frac = (-1/3 * x + Math.sqrt(3)/3 * y) / this.hexRadius;
+                    const s_frac = -q_frac - r_frac;
+                    let q = Math.round(q_frac); let r = Math.round(r_frac); let s = Math.round(s_frac);
+                    const q_diff = Math.abs(q - q_frac); const r_diff = Math.abs(r - r_frac); const s_diff = Math.abs(s - s_frac);
+                    if (q_diff > r_diff && q_diff > s_diff) q = -r - s; else if (r_diff > s_diff) r = -q - s; else s = -q - r;
+                    return { x: this.hexRadius * 3/2 * q, y: this.hexRadius * Math.sqrt(3) * (r + q/2) };
+                } else if (this.gridType === 'hex-pointy') {
+                    const q_frac = (Math.sqrt(3)/3 * x - 1/3 * y) / this.hexRadius;
+                    const r_frac = (2/3 * y) / this.hexRadius;
+                    const s_frac = -q_frac - r_frac;
+                    let q = Math.round(q_frac); let r = Math.round(r_frac); let s = Math.round(s_frac);
+                    const q_diff = Math.abs(q - q_frac); const r_diff = Math.abs(r - r_frac); const s_diff = Math.abs(s - s_frac);
+                    if (q_diff > r_diff && q_diff > s_diff) q = -r - s; else if (r_diff > s_diff) r = -q - s; else s = -q - r;
+                    return { x: this.hexRadius * Math.sqrt(3) * (q + r/2), y: this.hexRadius * 3/2 * r };
+                } else if (this.gridType === 'square') {
+                    let actualW = w !== null ? w : this.squareSize;
+                    let actualH = h !== null ? h : this.squareSize;
+                    const rotMod = Math.abs(Math.round(rotation)) % 180;
+                    if (rotMod === 90) { const temp = actualW; actualW = actualH; actualH = temp; }
+                    const tlX = x - actualW / 2;
+                    const tlY = y - actualH / 2;
+                    const snappedTlX = Math.round(tlX / this.squareSize) * this.squareSize;
+                    const snappedTlY = Math.round(tlY / this.squareSize) * this.squareSize;
+                    return { x: snappedTlX + actualW / 2, y: snappedTlY + actualH / 2 };
+                } else if (this.gridType === 'square-iso') {
+                    const angle = -Math.PI / 4; const cos = Math.cos(angle); const sin = Math.sin(angle);
+                    const rx = x * cos - y * sin; const ry = x * sin + y * cos;
+                    const sx = Math.round(rx / this.squareSize) * this.squareSize;
+                    const sy = Math.round(ry / this.squareSize) * this.squareSize;
+                    const cos2 = Math.cos(-angle); const sin2 = Math.sin(-angle);
+                    return { x: sx * cos2 - sy * sin2, y: sx * sin2 + sy * cos2 };
+                }
+            },
+
+            loadAssets(event, type) {
+                const files = event.target.files;
+                if (!files.length) return;
+                const gallery = document.getElementById(type === 'terrain' ? 'terrain-gallery' : 'object-gallery');
+                if (gallery.querySelector('p')) gallery.innerHTML = '';
+
+                for (let file of files) {
+                    if (!file.type.match('image.*')) continue;
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        const imgSrc = e.target.result;
+                        const imgEl = document.createElement('img');
+                        imgEl.src = imgSrc;
+                        imgEl.className = 'drag-item bg-gray-800 rounded border border-gray-600 hover:border-emerald-500 w-full object-contain p-1';
+                        imgEl.draggable = true;
+                        
+                        imgEl.addEventListener('dragstart', () => { this.draggedImageData = { src: imgSrc, type: type }; });
+                        imgEl.addEventListener('dragend', () => { this.draggedImageData = null; });
+                        gallery.appendChild(imgEl);
+                    };
+                    reader.readAsDataURL(file);
+                }
+                event.target.value = "";
+                this.showToast(this.t('msgLoaded'));
+            },
+
+            async loadZipAssets(event, type) {
+                const file = event.target.files[0];
+                if (!file) return;
+                const gallery = document.getElementById(type === 'terrain' ? 'terrain-gallery' : 'object-gallery');
+                if (gallery.querySelector('p')) gallery.innerHTML = '';
+
+                try {
+                    const zip = new JSZip();
+                    const contents = await zip.loadAsync(file);
+                    let count = 0;
+                    for (let filename of Object.keys(contents.files)) {
+                        if (filename.match(/\.(jpeg|jpg|gif|png|webp)$/i) && !contents.files[filename].dir) {
+                            const fileData = await contents.files[filename].async("base64");
+                            const ext = filename.split('.').pop().toLowerCase();
+                            const imgSrc = `data:image/${ext};base64,${fileData}`;
+
+                            const imgEl = document.createElement('img');
+                            imgEl.src = imgSrc;
+                            imgEl.className = 'drag-item bg-gray-800 rounded border border-gray-600 hover:border-emerald-500 w-full object-contain p-1';
+                            imgEl.draggable = true;
+                            imgEl.addEventListener('dragstart', () => { this.draggedImageData = { src: imgSrc, type: type }; });
+                            imgEl.addEventListener('dragend', () => { this.draggedImageData = null; });
+                            gallery.appendChild(imgEl);
+                            count++;
+                        }
+                    }
+                    this.showToast(this.t('msgZipLoaded', count));
+                } catch (e) {
+                    console.error(e);
+                    this.showToast(this.t('msgZipError'), "error");
+                }
+                event.target.value = "";
+            },
+
+            getDynamicBaseSize() {
+                let baseW = this.squareSize;
+                let baseH = this.squareSize;
+                if (this.gridType === 'square-iso') {
+                    baseW = this.squareSize * Math.sqrt(2);
+                    baseH = this.squareSize * Math.sqrt(2);
+                } else if (this.gridType === 'hex') {
+                    baseW = this.hexRadius * 2;
+                    baseH = this.hexRadius * Math.sqrt(3);
+                } else if (this.gridType === 'hex-pointy') {
+                    baseW = this.hexRadius * Math.sqrt(3);
+                    baseH = this.hexRadius * 2;
+                }
+                return { baseW, baseH };
+            },
+
+            placeImageOnCanvas(imgData, x, y) {
+                const imgObj = new Image();
+                imgObj.onload = () => {
+                    let finalX = x; let finalY = y;
+                    let baseW = imgObj.width; let baseH = imgObj.height;
+
+                    if (imgData.type === 'terrain') {
+                        const dynamicSize = this.getDynamicBaseSize();
+                        baseW = dynamicSize.baseW;
+                        baseH = dynamicSize.baseH;
+                        const snapped = this.snapCoordinates(x, y, baseW, baseH, 0);
+                        finalX = snapped.x; finalY = snapped.y;
+                    }
+
+                    const kImage = new Konva.Image({
+                        x: finalX, y: finalY, image: imgObj,
+                        width: baseW, height: baseH,
+                        offsetX: baseW / 2, offsetY: baseH / 2,
+                        draggable: true, name: 'map-element'
+                    });
+
+                    kImage.setAttr('appDataType', imgData.type);
+                    kImage.setAttr('appSrc', imgData.src);
+                    
+                    if (imgData.type === 'terrain') {
+                        kImage.setAttr('appGridScaleX', 1);
+                        kImage.setAttr('appGridScaleY', 1);
+                        this.terrainLayer.add(kImage);
+                        kImage.on('dragend', () => {
+                            const snapped = this.snapCoordinates(kImage.x(), kImage.y(), kImage.width(), kImage.height(), kImage.rotation());
+                            kImage.x(snapped.x); kImage.y(snapped.y);
+                            this.terrainLayer.draw();
+                            if(this.selectedNode === kImage) this.updateInspectorFields();
+                        });
+                    } else {
+                        this.objectLayer.add(kImage);
+                        kImage.on('dragend', () => {
+                            if(this.selectedNode === kImage) this.updateInspectorFields();
+                        });
+                    }
+
+                    kImage.on('mousedown tap', () => this.selectNode(kImage));
+                    if (imgData.type === 'terrain') this.terrainLayer.draw();
+                    else this.objectLayer.draw();
+                    this.selectNode(kImage);
+                };
+                imgObj.src = imgData.src;
+            },
+
+            focusOnNode(node) {
+                const scale = this.stage.scaleX();
+                const newX = this.stage.width() / 2 - node.x() * scale;
+                const newY = this.stage.height() / 2 - node.y() * scale;
+                
+                if (!node.visible()) {
+                    node.visible(true);
+                    node.getLayer().draw();
+                }
+
+                this.selectNode(node);
+                const tween = new Konva.Tween({
+                    node: this.stage, duration: 0.3, x: newX, y: newY,
+                    easing: Konva.Easings.EaseInOut,
+                    onUpdate: () => { this.drawGrid(); }
+                });
+                tween.play();
+            },
+
+            updateUsedTilesView() {
+                const list = document.getElementById('used-tiles-list');
+                list.innerHTML = '';
+                
+                const nodes = [...this.terrainLayer.getChildren(), ...this.objectLayer.getChildren()];
+                if (nodes.length === 0) {
+                    list.innerHTML = `<p class="col-span-3 text-center text-gray-600 text-xs mt-2 w-full">${this.t('mapEmpty')}</p>`;
+                    return;
+                }
+
+                const map = new Map();
+                nodes.forEach(n => {
+                    const src = n.getAttr('appSrc');
+                    if (src) {
+                        if (!map.has(src)) map.set(src, []);
+                        map.get(src).push(n);
+                    }
+                });
+
+                map.forEach((nodeList, src) => {
+                    const count = nodeList.length;
+                    const wrapper = document.createElement('div');
+                    wrapper.className = 'relative bg-gray-900 border border-gray-700 rounded p-1 flex items-center justify-center cursor-pointer hover:border-emerald-500 transition aspect-square';
+                    
+                    const img = document.createElement('img');
+                    img.src = src;
+                    img.className = `max-w-full max-h-full object-contain drop-shadow ${!nodeList[0].visible() && count === 1 ? 'opacity-30' : ''}`;
+                    
+                    const badgeCount = document.createElement('span');
+                    badgeCount.className = 'absolute -top-1.5 -left-1.5 bg-emerald-600 border border-gray-900 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full z-10';
+                    badgeCount.innerText = count + 'x';
+                    
+                    const badgeCoord = document.createElement('span');
+                    badgeCoord.className = 'absolute -bottom-1 -right-1 bg-gray-700 border border-gray-900 text-gray-300 text-[9px] font-bold px-1 py-0.5 rounded z-10';
+                    badgeCoord.innerText = count === 1 ? this.getCoordString(nodeList[0].x(), nodeList[0].y()) : '...';
+
+                    wrapper.appendChild(img);
+                    wrapper.appendChild(badgeCount);
+                    wrapper.appendChild(badgeCoord);
+                    
+                    wrapper.onclick = () => {
+                        const existingSub = document.getElementById('active-submenu');
+                        if (existingSub) existingSub.remove();
+
+                        if (count === 1) {
+                            this.focusOnNode(nodeList[0]);
+                        } else {
+                            const sub = document.createElement('div');
+                            sub.id = 'active-submenu';
+                            sub.className = 'col-span-3 bg-gray-800 border border-gray-700 rounded p-2 flex flex-col gap-1 shadow-inner';
+                            
+                            nodeList.forEach((n, i) => {
+                                const btn = document.createElement('div');
+                                btn.className = 'flex items-center justify-between text-xs bg-gray-900 hover:bg-gray-700 text-gray-300 px-2 py-1.5 rounded w-full border border-gray-700 hover:border-emerald-500 transition cursor-pointer';
+                                
+                                const leftSide = document.createElement('span');
+                                leftSide.innerHTML = `<i class="fa-solid fa-location-crosshairs mr-1 text-emerald-500"></i> ${this.t('tInstance')}${i+1} [${this.getCoordString(n.x(), n.y())}]`;
+                                leftSide.onclick = (e) => { e.stopPropagation(); this.focusOnNode(n); };
+
+                                const rightSide = document.createElement('button');
+                                rightSide.innerHTML = n.visible() ? '<i class="fa-solid fa-eye text-gray-400 hover:text-white"></i>' : '<i class="fa-solid fa-eye-slash text-red-400"></i>';
+                                rightSide.onclick = (e) => {
+                                    e.stopPropagation();
+                                    n.visible(!n.visible());
+                                    rightSide.innerHTML = n.visible() ? '<i class="fa-solid fa-eye text-gray-400 hover:text-white"></i>' : '<i class="fa-solid fa-eye-slash text-red-400"></i>';
+                                    n.getLayer().draw();
+                                    if(this.selectedNode === n) this.updateInspectorFields();
+                                };
+
+                                btn.appendChild(leftSide);
+                                btn.appendChild(rightSide);
+                                sub.appendChild(btn);
+                            });
+                            list.insertBefore(sub, wrapper.nextSibling);
+                        }
+                    };
+                    list.appendChild(wrapper);
+                });
+            },
+
+            selectNode(node) {
+                this.selectedNode = node;
+                
+                if (node) {
+                    this.transformer.nodes([node]);
+                    const isTerrain = node.getAttr('appDataType') === 'terrain';
+                    
+                    this.transformer.resizeEnabled(!isTerrain);
+                    this.transformer.rotateEnabled(!isTerrain);
+
+                    document.getElementById('inspector-empty').classList.add('hidden');
+                    document.getElementById('inspector-content').classList.remove('hidden');
+                    document.getElementById('inspector-content').classList.add('flex');
+                    
+                    document.getElementById('ins-preview').src = node.getAttr('appSrc');
+                    document.getElementById('ins-type').innerText = isTerrain ? this.t('terrain') : this.t('object');
+                    document.getElementById('ins-type').className = isTerrain ? 'font-bold text-emerald-400' : 'font-bold text-amber-400';
+                    
+                    if (isTerrain) {
+                        document.getElementById('terrain-controls').classList.remove('hidden');
+                        document.getElementById('object-controls').classList.add('hidden');
+                        const scaleX = node.getAttr('appGridScaleX') || node.getAttr('appGridScale') || 1;
+                        const scaleY = node.getAttr('appGridScaleY') || node.getAttr('appGridScale') || 1;
+                        document.getElementById('ins-grid-scale-x').innerText = scaleX;
+                        document.getElementById('ins-grid-scale-y').innerText = scaleY;
+                    } else {
+                        document.getElementById('terrain-controls').classList.add('hidden');
+                        document.getElementById('object-controls').classList.remove('hidden');
+                    }
+
+                    this.updateInspectorFields();
+                } else {
+                    this.transformer.nodes([]);
+                    document.getElementById('inspector-empty').classList.remove('hidden');
+                    document.getElementById('inspector-empty').classList.add('flex');
+                    document.getElementById('inspector-content').classList.add('hidden');
+                    document.getElementById('inspector-content').classList.remove('flex');
+                    this.updateUsedTilesView();
+                }
+                
+                if (this.selectedNode && !this.selectedNode.visible()) {
+                    this.transformer.nodes([]);
+                }
+                this.transformerLayer.draw();
+            },
+
+            updateInspectorFields() {
+                if (!this.selectedNode) return;
+
+                const visBtn = document.getElementById('ins-vis-btn');
+                if (visBtn) {
+                    if (this.selectedNode.visible()) {
+                        visBtn.innerHTML = this.t('hideTile');
+                        visBtn.className = 'bg-gray-700 hover:bg-gray-600 py-2 rounded text-sm transition font-semibold text-white';
+                    } else {
+                        visBtn.innerHTML = this.t('showTile');
+                        visBtn.className = 'bg-emerald-700 hover:bg-emerald-600 py-2 rounded text-sm transition font-semibold text-white';
+                    }
+                }
+                
+                let rot = Math.round(this.selectedNode.rotation()) % 360;
+                if (rot < 0) rot += 360;
+
+                const isTerrain = this.selectedNode.getAttr('appDataType') === 'terrain';
+                if (!isTerrain) {
+                    document.getElementById('ins-rot').value = rot;
+                    document.getElementById('ins-rot-slider').value = rot;
+                    document.getElementById('ins-scale').value = this.selectedNode.scaleX().toFixed(2);
+                }
+            },
+
+            toggleSelectedVisibility() {
+                if (!this.selectedNode) return;
+                const isVis = this.selectedNode.visible();
+                this.selectedNode.visible(!isVis);
+                if (!this.selectedNode.visible()) this.transformer.nodes([]);
+                else this.transformer.nodes([this.selectedNode]);
+                
+                this.selectedNode.getLayer().draw();
+                this.transformerLayer.draw();
+                this.updateInspectorFields();
+            },
+
+            applyInspectorParams() {
+                if (!this.selectedNode || this.selectedNode.getAttr('appDataType') === 'terrain') return;
+
+                const rot = parseFloat(document.getElementById('ins-rot').value) || 0;
+                const scale = parseFloat(document.getElementById('ins-scale').value) || 1;
+
+                this.selectedNode.rotation(rot);
+                this.selectedNode.scale({ x: scale, y: scale });
+                
+                this.objectLayer.draw();
+                this.transformerLayer.draw();
+            },
+
+            rotateSelected(direction) {
+                if (!this.selectedNode) return;
+                const isHex = this.gridType.startsWith('hex');
+                const step = isHex ? 60 : 90;
+                let rot = this.selectedNode.rotation() + (step * direction);
+                this.selectedNode.rotation(rot);
+                
+                if (this.selectedNode.getAttr('appDataType') === 'terrain') {
+                    const snp = this.snapCoordinates(this.selectedNode.x(), this.selectedNode.y(), this.selectedNode.width(), this.selectedNode.height(), this.selectedNode.rotation());
+                    this.selectedNode.position(snp);
+                }
+
+                const layer = this.selectedNode.getLayer();
+                layer.draw();
+                this.transformerLayer.draw();
+                this.updateInspectorFields();
+            },
+
+            changeGridScale(axis, delta) {
+                if (!this.selectedNode || this.selectedNode.getAttr('appDataType') !== 'terrain') return;
+                
+                if (!this.selectedNode.getAttr('appGridScaleX')) {
+                    const oldScale = this.selectedNode.getAttr('appGridScale') || 1;
+                    this.selectedNode.setAttr('appGridScaleX', oldScale);
+                    this.selectedNode.setAttr('appGridScaleY', oldScale);
+                }
+
+                let scaleX = this.selectedNode.getAttr('appGridScaleX');
+                let scaleY = this.selectedNode.getAttr('appGridScaleY');
+                
+                if (axis === 'x') scaleX += delta;
+                if (axis === 'y') scaleY += delta;
+                
+                if (scaleX < 1) scaleX = 1;
+                if (scaleY < 1) scaleY = 1;
+                
+                this.selectedNode.setAttr('appGridScaleX', scaleX);
+                this.selectedNode.setAttr('appGridScaleY', scaleY);
+                
+                document.getElementById('ins-grid-scale-x').innerText = scaleX;
+                document.getElementById('ins-grid-scale-y').innerText = scaleY;
+                
+                const dynSize = this.getDynamicBaseSize();
+                const newW = dynSize.baseW * scaleX;
+                const newH = dynSize.baseH * scaleY;
+                
+                this.selectedNode.width(newW);
+                this.selectedNode.height(newH);
+                this.selectedNode.offsetX(newW / 2);
+                this.selectedNode.offsetY(newH / 2);
+                
+                let snp = this.snapCoordinates(this.selectedNode.x(), this.selectedNode.y(), newW, newH, this.selectedNode.rotation());
+                
+                if (isNaN(snp.x) || isNaN(snp.y)) {
+                    snp.x = -this.stage.x() / this.stage.scaleX() + this.stage.width() / (2 * this.stage.scaleX());
+                    snp.y = -this.stage.y() / this.stage.scaleY() + this.stage.height() / (2 * this.stage.scaleY());
+                    snp = this.snapCoordinates(snp.x, snp.y, newW, newH, this.selectedNode.rotation());
+                    this.showToast(this.t('msgCentered'), "info");
+                }
+
+                this.selectedNode.position(snp);
+                this.terrainLayer.draw();
+                this.transformerLayer.draw();
+            },
+
+            moveSelected(dir) {
+                if (!this.selectedNode) return;
+                const layer = this.selectedNode.getLayer();
+                if (dir === 'up') this.selectedNode.moveUp();
+                if (dir === 'down') this.selectedNode.moveDown();
+                if (dir === 'top') this.selectedNode.moveToTop();
+                if (dir === 'bottom') this.selectedNode.moveToBottom();
+                layer.draw();
+            },
+
+            deleteSelected() {
+                if (!this.selectedNode) return;
+                const layer = this.selectedNode.getLayer();
+                this.selectedNode.destroy();
+                this.selectNode(null);
+                layer.draw();
+                this.updateUsedTilesView();
+            },
+
+            prepareForExport() {
+                this.selectNode(null);
+                this.gridLayer.hide();
+            },
+            
+            restoreAfterExport() {
+                this.gridLayer.show();
+            },
+
+            exportImage(format = 'jpeg') {
+                this.prepareForExport();
+                const nodes = [...this.terrainLayer.getChildren(), ...this.objectLayer.getChildren()];
+                if (nodes.length === 0) {
+                    this.showToast(this.t('msgEmptyExport'), "error");
+                    this.restoreAfterExport();
+                    return;
+                }
+
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                nodes.forEach(node => {
+                    const rect = node.getClientRect();
+                    minX = Math.min(minX, rect.x); minY = Math.min(minY, rect.y);
+                    maxX = Math.max(maxX, rect.x + rect.width); maxY = Math.max(maxY, rect.y + rect.height);
+                });
+
+                const pad = 50;
+                minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+
+                const dataURL = this.stage.toDataURL({
+                    x: minX, y: minY, width: maxX - minX, height: maxY - minY,
+                    pixelRatio: 2, mimeType: `image/${format}`, quality: 0.9
+                });
+
+                const link = document.createElement('a');
+                link.download = `dnd_mapa.${format}`; link.href = dataURL;
+                document.body.appendChild(link); link.click(); document.body.removeChild(link);
+                this.restoreAfterExport();
+                this.showToast(this.t('msgExportAs', format.toUpperCase()));
+            },
+
+            exportPDF() {
+                this.prepareForExport();
+                const nodes = [...this.terrainLayer.getChildren(), ...this.objectLayer.getChildren()];
+                if (nodes.length === 0) {
+                    this.showToast(this.t('msgEmptyExport'), "error");
+                    this.restoreAfterExport();
+                    return;
+                }
+
+                const dataURL = this.stage.toDataURL({ pixelRatio: 2, mimeType: 'image/jpeg', quality: 0.9 });
+                const stageWidth = this.stage.width(); const stageHeight = this.stage.height();
+                const orientation = stageWidth > stageHeight ? 'l' : 'p';
+                const pdf = new jspdf.jsPDF(orientation, 'mm', 'a4');
+                const pdfWidth = pdf.internal.pageSize.getWidth(); const pdfHeight = pdf.internal.pageSize.getHeight();
+                const ratio = Math.min(pdfWidth / stageWidth, pdfHeight / stageHeight);
+                const imgWidth = stageWidth * ratio; const imgHeight = stageHeight * ratio;
+                const marginX = (pdfWidth - imgWidth) / 2; const marginY = (pdfHeight - imgHeight) / 2;
+
+                pdf.addImage(dataURL, 'JPEG', marginX, marginY, imgWidth, imgHeight);
+                pdf.save('dnd_mapa.pdf');
+                this.restoreAfterExport();
+                this.showToast(this.t('msgExportPDF'));
+            },
+
+            async exportUsedTilesZip() {
+                const nodes = [...this.terrainLayer.getChildren(), ...this.objectLayer.getChildren()];
+                const usedSrcs = new Set();
+                nodes.forEach(n => {
+                    const src = n.getAttr('appSrc');
+                    if (src) usedSrcs.add(src);
+                });
+
+                if (usedSrcs.size === 0) {
+                    this.showToast(this.t('msgNoUsedTiles'), "error");
+                    return;
+                }
+
+                const zip = new JSZip();
+                const folder = zip.folder("pouzite_dilky");
+                let count = 1;
+
+                usedSrcs.forEach(src => {
+                    const base64Data = src.replace(/^data:image\/(png|jpg|jpeg|gif|webp);base64,/, "");
+                    const extMatch = src.match(/^data:image\/(png|jpg|jpeg|gif|webp);base64,/);
+                    const ext = extMatch ? extMatch[1] : 'png';
+                    folder.file(`dilek_${count}.${ext}`, base64Data, {base64: true});
+                    count++;
+                });
+
+                try {
+                    const content = await zip.generateAsync({type:"blob"});
+                    const link = document.createElement('a');
+                    link.href = URL.createObjectURL(content); link.download = `pouzite_dilky_mapa.zip`;
+                    document.body.appendChild(link); link.click(); document.body.removeChild(link);
+                    this.showToast(this.t('msgZipSaved'));
+                } catch (e) {
+                    this.showToast(this.t('msgZipGenError'), "error");
+                }
+            },
+
+            saveProject() {
+                const nodes = [...this.terrainLayer.getChildren(), ...this.objectLayer.getChildren()];
+                const projectData = {
+                    gridType: this.gridType,
+                    gridSize: this.squareSize,
+                    showCoords: this.showCoords,
+                    elements: nodes.map(node => ({
+                        type: node.getAttr('appDataType'),
+                        src: node.getAttr('appSrc'),
+                        x: node.x(), y: node.y(),
+                        rotation: node.rotation(), scaleX: node.scaleX(), scaleY: node.scaleY(),
+                        zIndex: node.getZIndex(), width: node.width(), height: node.height(),
+                        offsetX: node.offsetX(), offsetY: node.offsetY(),
+                        visible: node.visible(),
+                        appGridScaleX: node.getAttr('appGridScaleX') || node.getAttr('appGridScale') || 1,
+                        appGridScaleY: node.getAttr('appGridScaleY') || node.getAttr('appGridScale') || 1
+                    }))
+                };
+                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(projectData));
+                const link = document.createElement('a');
+                link.setAttribute("href", dataStr); link.setAttribute("download", "dnd_projekt.json");
+                document.body.appendChild(link); link.click(); link.remove();
+                this.showToast(this.t('msgProjSaved'));
+            },
+
+            loadProject(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    try {
+                        const data = JSON.parse(e.target.result);
+                        this.terrainLayer.destroyChildren(); this.objectLayer.destroyChildren(); this.selectNode(null);
+
+                        if (data.gridType) {
+                            document.getElementById('gridType').value = data.gridType;
+                            this.changeGridType(data.gridType);
+                        }
+                        if (data.gridSize) {
+                            document.getElementById('gridSize').value = data.gridSize;
+                            this.changeGridSize(data.gridSize);
+                        }
+                        if (data.showCoords !== undefined) {
+                            document.getElementById('showCoords').checked = data.showCoords;
+                            this.toggleCoords(data.showCoords);
+                        }
+
+                        data.elements.sort((a, b) => a.zIndex - b.zIndex).forEach(el => {
+                            const imgObj = new Image();
+                            imgObj.onload = () => {
+                                const kImage = new Konva.Image({
+                                    x: el.x, y: el.y, image: imgObj,
+                                    width: el.width || imgObj.width, height: el.height || imgObj.height,
+                                    offsetX: el.offsetX !== undefined ? el.offsetX : imgObj.width / 2,
+                                    offsetY: el.offsetY !== undefined ? el.offsetY : imgObj.height / 2,
+                                    rotation: el.rotation, scaleX: el.scaleX, scaleY: el.scaleY,
+                                    visible: el.visible !== undefined ? el.visible : true,
+                                    draggable: true, name: 'map-element'
+                                });
+                                kImage.setAttr('appDataType', el.type);
+                                kImage.setAttr('appSrc', el.src);
+                                kImage.setAttr('appGridScaleX', el.appGridScaleX || el.appGridScale || 1);
+                                kImage.setAttr('appGridScaleY', el.appGridScaleY || el.appGridScale || 1);
+
+                                if (el.type === 'terrain') {
+                                    this.terrainLayer.add(kImage);
+                                    kImage.on('dragend', () => {
+                                        const snp = this.snapCoordinates(kImage.x(), kImage.y(), kImage.width(), kImage.height(), kImage.rotation());
+                                        kImage.position(snp);
+                                        this.terrainLayer.draw();
+                                    });
+                                } else { this.objectLayer.add(kImage); }
+                                
+                                kImage.on('mousedown tap', () => this.selectNode(kImage));
+                                this.terrainLayer.draw(); this.objectLayer.draw();
+                            };
+                            imgObj.src = el.src;
+                        });
+                        this.showToast(this.t('msgProjLoaded'));
+                        this.updateUsedTilesView();
+                    } catch (err) {
+                        this.showToast(this.t('msgProjError'), "error");
+                        console.error(err);
+                    }
+                };
+                reader.readAsText(file);
+                event.target.value = "";
+            }
+        };
+
+        window.onload = () => app.init();
+    </script>
+</body>
+</html>

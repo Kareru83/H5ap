@@ -1,0 +1,1273 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>H5 PhotoBook Generator v2.7</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <!-- html2canvas, jsPDF, JSZip -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+    <style>
+        #export-container { position: absolute; left: -9999px; top: 0; width: 1122px; height: 794px; }
+        .page-wrapper { width: 1122px; height: 794px; background: white; overflow: hidden; position: relative; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 10px; }
+        
+        .photo-lift-shadow {
+            position: relative;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+        }
+        .photo-lift-shadow::before, .photo-lift-shadow::after {
+            content: "";
+            position: absolute;
+            z-index: -1;
+            bottom: 15px;
+            left: 10px;
+            width: 45%;
+            top: 80%;
+            box-shadow: 0 15px 15px rgba(0,0,0,0.6);
+            transform: rotate(-4deg);
+        }
+        .photo-lift-shadow::after {
+            transform: rotate(4deg);
+            right: 10px;
+            left: auto;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans h-screen w-screen overflow-hidden">
+    <div id="root" class="w-full h-full"></div>
+
+    <script type="text/babel">
+        const { useState, useRef, useEffect } = React;
+
+        const IconTrash = () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>;
+        const IconUp = () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>;
+        const IconDown = () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>;
+        const IconCheckSquare = () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>;
+        const IconSquare = () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect></svg>;
+        const IconPDF = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>;
+        const IconArchive = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="21 8 21 21 3 21 3 8"></polyline><rect x="1" y="3" width="22" height="5"></rect><line x1="10" y1="12" x2="14" y2="12"></line></svg>;
+        const IconImageDown = () => <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>;
+        const IconSave = () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>;
+        const IconUpload = () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>;
+        const IconSettings = () => <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>;
+        const IconSpinner = () => <svg className="animate-spin h-5 w-5 mr-3 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>;
+
+        const TEMPLATES = {
+            COVER: 'cover',
+            BACK_COVER: 'back_cover',
+            BLANK: 'blank',
+            TOC: 'toc',
+            TEXT: 'text',
+            IMAGE_TEXT: 'image_text',
+            FULL_IMAGE: 'full_image',
+            MAP: 'map',
+            PHOTO_1: 'photo_1',
+            PHOTO_2: 'photo_2',
+            PHOTO_3: 'photo_3',
+            UNIVERSAL: 'universal'
+        };
+
+        const TEMPLATE_NAMES = {
+            [TEMPLATES.COVER]: 'Úvodní stránka',
+            [TEMPLATES.BACK_COVER]: 'Konečná stránka (Zadní)',
+            [TEMPLATES.BLANK]: 'Prázdná stránka',
+            [TEMPLATES.TOC]: 'Obsah',
+            [TEMPLATES.TEXT]: 'Textová stránka',
+            [TEMPLATES.IMAGE_TEXT]: 'Fotka a Text (Sloupce)',
+            [TEMPLATES.FULL_IMAGE]: 'Celoobrazovková fotka',
+            [TEMPLATES.MAP]: 'Mapa',
+            [TEMPLATES.PHOTO_1]: '1 Fotografie',
+            [TEMPLATES.PHOTO_2]: '2 Fotografie',
+            [TEMPLATES.PHOTO_3]: '3 Fotografie',
+            [TEMPLATES.UNIVERSAL]: 'Univerzální stránka (Scrapbook)',
+        };
+
+        const THEMES = {
+            japan: { id: 'japan', name: 'Japonsko', border: '#d3b873', bg: '#fdfaf0', frame: '#e8dcb8', text: '#374151' },
+            mexico: { id: 'mexico', name: 'Mexiko', border: '#c94c4c', bg: '#fff4e6', frame: '#f2a65a', text: '#4a1515' },
+            south_america: { id: 'south_america', name: 'Jižní Amerika', border: '#4b7f52', bg: '#e8f4e9', frame: '#81c784', text: '#1b331f' },
+            china: { id: 'china', name: 'Čína', border: '#d32f2f', bg: '#fff0f0', frame: '#e57373', text: '#3b0000' },
+            new_zealand: { id: 'new_zealand', name: 'Nový Zéland', border: '#388e3c', bg: '#f1f8e9', frame: '#c5e1a5', text: '#0e2910' },
+            madagascar: { id: 'madagascar', name: 'Madagaskar', border: '#e64a19', bg: '#fbe9e7', frame: '#ffab91', text: '#3e160a' },
+            film_strip: { id: 'film_strip', name: 'Filmový pás', border: '#000000', bg: '#fdfaf0', frame: '#000000', text: '#a68453', isFilmStrip: true },
+        };
+
+        const STAMPS = {
+            'asian_text': { name: 'Asijský text', url: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="80" height="120" viewBox="0 0 80 120"><rect width="80" height="120" fill="%238b7355" rx="5"/><text x="40" y="30" fill="%23e8dcb8" fontSize="20" textAnchor="middle" fontFamily="serif">สิริ</text><text x="40" y="60" fill="%23e8dcb8" fontSize="20" textAnchor="middle" fontFamily="serif">มงคล</text><text x="40" y="90" fill="%23e8dcb8" fontSize="20" textAnchor="middle" fontFamily="serif">幸</text></svg>' },
+            'leaves': { name: 'Červené listy', url: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><rect width="100" height="100" fill="%23d8dfc8" stroke="%23a0a0a0" stroke-width="2" stroke-dasharray="4,4"/><path d="M50 80 Q50 50 20 40 M50 80 Q50 50 80 40 M50 80 L50 20" stroke="%23cc3333" stroke-width="4" fill="none"/><circle cx="30" cy="30" r="15" fill="%23cc3333"/><circle cx="70" cy="30" r="15" fill="%23cc3333"/><circle cx="50" cy="15" r="15" fill="%23cc3333"/></svg>' },
+            'postmark': { name: 'Poštovní razítko', url: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="%238b0000" stroke-width="3"/><circle cx="50" cy="50" r="35" fill="none" stroke="%238b0000" stroke-width="1"/><text x="50" y="30" fill="%238b0000" fontSize="12" textAnchor="middle" fontFamily="sans-serif" transform="rotate(15 50 50)">YAMADERA</text><text x="50" y="80" fill="%238b0000" fontSize="14" textAnchor="middle" fontFamily="sans-serif">2026</text><path d="M 20 50 L 80 50 M 30 40 L 70 40 M 30 60 L 70 60" stroke="%238b0000" stroke-width="1"/></svg>' }
+        };
+
+        const defaultTransform = { scale: 1, x: 0, y: 0, rotate: 0, z: 10, aspect: 'auto', fit: 'cover', imgScale: 1, imgX: 0, imgY: 0, imgRotate: 0 };
+
+        const getDefaultPageData = (type) => {
+            const id = Date.now().toString() + Math.random().toString(36).substr(2, 9);
+            const base = { id, type, pageDate: '', headerText: '' };
+            switch (type) {
+                case TEMPLATES.COVER: 
+                    return { ...base, title: 'YOURTEXT', subtitle: 'Lorem ipsum dolor sit amet, consectetuer adipiscing elit...', image: null, t1: {...defaultTransform} };
+                case TEMPLATES.BACK_COVER: 
+                    return { ...base, title: 'NÁZEV', author: 'Autor', year: 'Rok', image: null, qrImage: null, logo: null, bottomText: 'Made on a Mac', t1: {...defaultTransform}, tLogo: {...defaultTransform, scale: 0.5, z: 30} };
+                case TEMPLATES.TOC:
+                    return { ...base, title: 'Obsah', text: 'Kapitola 1 ............... 5\nKapitola 2 ............... 12' };
+                case TEMPLATES.TEXT: 
+                    return { ...base, title: 'Nadpis', text: 'Text...', image: null, t1: {...defaultTransform} };
+                case TEMPLATES.IMAGE_TEXT: 
+                    return { ...base, title: 'Nadpis', text: 'Zadejte text...', image1: null, t1: {...defaultTransform} };
+                case TEMPLATES.FULL_IMAGE:
+                case TEMPLATES.MAP: 
+                    return { ...base, title: 'Nadpis', image: null, t1: {...defaultTransform} };
+                case TEMPLATES.PHOTO_1: 
+                    return { ...base, image1: null, caption1: '', t1: {...defaultTransform, rotate: -2} };
+                case TEMPLATES.PHOTO_2: 
+                    return { ...base, image1: null, caption1: '', t1: {...defaultTransform, rotate: -2}, image2: null, caption2: '', t2: {...defaultTransform, rotate: 1} };
+                case TEMPLATES.PHOTO_3: 
+                    return { ...base, image1: null, caption1: '', t1: {...defaultTransform, rotate: -1}, image2: null, caption2: '', t2: {...defaultTransform, rotate: 2}, image3: null, caption3: '', t3: {...defaultTransform, rotate: -2} };
+                case TEMPLATES.UNIVERSAL: 
+                    return { 
+                        ...base,
+                        p1Active: true, image1: null, caption1: '', t1: {...defaultTransform, scale: 0.85, x: -15, y: -10, rotate: -2},
+                        p2Active: false, image2: null, caption2: '', t2: {...defaultTransform, scale: 0.85, x: 15, y: 15, rotate: 3},
+                        p3Active: false, image3: null, caption3: '', t3: {...defaultTransform, scale: 0.85, x: -10, y: 30, rotate: -1},
+                        p4Active: false, image4: null, caption4: '', t4: {...defaultTransform, scale: 0.85, x: 25, y: -20, rotate: 2},
+                        p5Active: false, image5: null, caption5: '', t5: {...defaultTransform, scale: 0.85, x: 0, y: 0, rotate: 0},
+                        txt1Active: false, text1: 'Váš vlastní text 1...\nLze libovolně formátovat, rotovat a umístit.', tTxt1: {...defaultTransform, scale: 1, x: 0, y: -30, rotate: 0, z: 15},
+                        txt2Active: false, text2: 'Další textový blok 2...', tTxt2: {...defaultTransform, scale: 1, x: 0, y: 30, rotate: 0, z: 15},
+                        txt3Active: false, text3: 'Další textový blok 3...', tTxt3: {...defaultTransform, scale: 1, x: 0, y: 0, rotate: 0, z: 15},
+                        customStamp1Active: false, customStamp1: null, tCustomStamp1: {...defaultTransform, scale: 1, x: 0, y: 0, rotate: 0, z: 30},
+                        customStamp2Active: false, customStamp2: null, tCustomStamp2: {...defaultTransform, scale: 1, x: 0, y: 0, rotate: 0, z: 30}
+                    };
+                default: return base;
+            }
+        };
+
+        const getPageNumbers = (pages) => {
+            const nums = {};
+            let current = 1;
+            pages.forEach((p, i) => {
+                const isCover = p.type === TEMPLATES.COVER || p.type === TEMPLATES.BACK_COVER;
+                const isBlankFront = p.type === TEMPLATES.BLANK && i === 1;
+                const isBlankBack = p.type === TEMPLATES.BLANK && i === pages.length - 2;
+                
+                if (isCover || isBlankFront || isBlankBack) {
+                    nums[p.id] = null;
+                } else {
+                    nums[p.id] = current++;
+                }
+            });
+            return nums;
+        };
+
+        function App() {
+            const [pages, setPages] = useState([getDefaultPageData(TEMPLATES.COVER)]);
+            const [currentIndex, setCurrentIndex] = useState(0);
+            const [globalBorders, setGlobalBorders] = useState(true);
+            const [activeTab, setActiveTab] = useState('page');
+            const [selectedTemplateToAdd, setSelectedTemplateToAdd] = useState(TEMPLATES.TEXT);
+            
+            const [settings, setSettings] = useState({
+                theme: 'japan',
+                customColors: { active: false, border: '#000000', bg: '#ffffff', frame: '#eeeeee', text: '#333333' },
+                tiledBg: null,
+                showPageNumbers: true,
+                pageNumberStyle: 'corner',
+                frameStyle: 'simple',
+                photoFrame: { show: true, size: 12, shadowType: 'lifted' }
+            });
+
+            const [isExporting, setIsExporting] = useState(false);
+            const [exportStatusText, setExportStatusText] = useState("");
+            const fileInputRef = useRef(null);
+
+            const currentPage = pages[currentIndex];
+            const activeTheme = settings.customColors.active ? settings.customColors : THEMES[settings.theme];
+            const pageNumbers = getPageNumbers(pages);
+
+            const addPage = (type) => {
+                setPages([...pages, getDefaultPageData(type)]);
+                setCurrentIndex(pages.length);
+            };
+
+            const removePage = (index) => {
+                if (pages.length <= 1) return;
+                const newPages = pages.filter((_, i) => i !== index);
+                setPages(newPages);
+                if (currentIndex >= newPages.length) setCurrentIndex(newPages.length - 1);
+            };
+
+            const movePage = (index, direction) => {
+                if (direction === -1 && index === 0) return;
+                if (direction === 1 && index === pages.length - 1) return;
+                const newPages = [...pages];
+                const temp = newPages[index];
+                newPages[index] = newPages[index + direction];
+                newPages[index + direction] = temp;
+                setPages(newPages);
+                setCurrentIndex(index + direction);
+            };
+
+            const updatePageData = (key, value) => {
+                const newPages = [...pages];
+                newPages[currentIndex] = { ...newPages[currentIndex], [key]: value };
+                setPages(newPages);
+            };
+
+            const handleImageUpload = (e, key) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onloadend = () => updatePageData(key, reader.result);
+                    reader.readAsDataURL(file);
+                }
+            };
+
+            const updateTransform = (transformKey, property, value) => {
+                const currentT = currentPage[transformKey] || {...defaultTransform};
+                updatePageData(transformKey, { ...currentT, [property]: value });
+            };
+
+            const saveProject = () => {
+                const data = JSON.stringify({ version: 'v2.7', settings, globalBorders, pages });
+                const blob = new Blob([data], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'photobook_projekt.json';
+                a.click();
+            };
+
+            const loadProject = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const data = JSON.parse(event.target.result);
+                        if (data.pages) setPages(data.pages);
+                        if (data.settings) setSettings(data.settings);
+                        if (data.globalBorders !== undefined) setGlobalBorders(data.globalBorders);
+                        setCurrentIndex(0);
+                    } catch (err) { console.error("Neplatný soubor projektu", err); }
+                };
+                reader.readAsText(file);
+            };
+
+            const captureElement = async (elementId) => {
+                const el = document.getElementById(elementId);
+                return await html2canvas(el, { scale: 2, useCORS: true, backgroundColor: activeTheme.bg });
+            };
+
+            const generatePDF = async () => {
+                setIsExporting(true);
+                setExportStatusText("Generuji PDF...");
+                try {
+                    const { jsPDF } = window.jspdf;
+                    const pdf = new jsPDF('l', 'px', [1122, 794]);
+                    for (let i = 0; i < pages.length; i++) {
+                        setExportStatusText(`Zpracovávám stranu ${i+1}/${pages.length} pro PDF...`);
+                        const canvas = await captureElement(`export-page-${i}`);
+                        const imgData = canvas.toDataURL('image/jpeg', 0.9);
+                        if (i > 0) pdf.addPage();
+                        pdf.addImage(imgData, 'JPEG', 0, 0, 1122, 794);
+                    }
+                    pdf.save('photobook.pdf');
+                } catch (error) { console.error("Chyba PDF:", error); }
+                setIsExporting(false);
+            };
+
+            const generateCBZ = async () => {
+                setIsExporting(true);
+                setExportStatusText("Generuji CBZ archiv...");
+                try {
+                    const zip = new JSZip();
+                    for (let i = 0; i < pages.length; i++) {
+                        setExportStatusText(`Komprimuji stranu ${i+1}/${pages.length} (WebP)...`);
+                        const canvas = await captureElement(`export-page-${i}`);
+                        const dataUrl = canvas.toDataURL('image/webp', 0.9);
+                        zip.file(`strana_${String(i + 1).padStart(3, '0')}.webp`, dataUrl.split(',')[1], { base64: true });
+                    }
+                    setExportStatusText("Balím archiv...");
+                    const content = await zip.generateAsync({ type: "blob" });
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(content);
+                    a.download = 'photobook.cbz';
+                    a.click();
+                } catch (error) { console.error("Chyba CBZ:", error); }
+                setIsExporting(false);
+            };
+
+            const saveSingleWebP = async () => {
+                setIsExporting(true);
+                setExportStatusText("Ukládám kartu jako WebP...");
+                try {
+                    const canvas = await captureElement(`export-page-${currentIndex}`);
+                    const a = document.createElement('a');
+                    a.href = canvas.toDataURL('image/webp', 1.0);
+                    a.download = `strana_${currentIndex + 1}.webp`;
+                    a.click();
+                } catch (error) { console.error("Chyba WebP:", error); }
+                setIsExporting(false);
+            };
+
+            const getTransformStyle = (t) => {
+                if (!t) return {};
+                return {
+                    transform: `translate(${t.x || 0}%, ${t.y || 0}%) scale(${t.scale !== undefined ? t.scale : 1}) rotate(${t.rotate || 0}deg)`,
+                    transformOrigin: 'center',
+                    transition: 'transform 0.2s ease-out',
+                    zIndex: t.z !== undefined ? t.z : 10
+                };
+            };
+
+            const renderImage = (src, fallbackText, extraClasses = "", t = {}, isBackground = false) => {
+                const fit = t.fit || 'cover';
+                const aspect = t.aspect || 'auto';
+                const fitClass = fit === 'contain' ? 'object-contain' : fit === 'fill' ? 'object-fill' : fit === 'none' ? 'object-none' : 'object-cover';
+                
+                const positionClass = (!isBackground && aspect === 'auto') ? 'relative w-full h-auto block' : 'absolute w-full h-full';
+                
+                const innerTransformStyle = {
+                    transform: `translate(${t.imgX || 0}%, ${t.imgY || 0}%) scale(${t.imgScale !== undefined ? t.imgScale : 1}) rotate(${t.imgRotate || 0}deg)`,
+                    transition: 'transform 0.2s ease-out',
+                    transformOrigin: 'center'
+                };
+
+                return (
+                    <div className={`w-full h-full overflow-hidden flex items-center justify-center relative bg-gray-200 border-2 border-dashed border-gray-300 ${extraClasses}`}>
+                        {src ? (
+                            <img src={src} className={`${positionClass} object-center ${fitClass}`} style={innerTransformStyle} />
+                        ) : (
+                            <span className="text-gray-400 font-bold tracking-widest uppercase text-sm text-center px-2 z-10">{fallbackText}</span>
+                        )}
+                    </div>
+                );
+            };
+
+            const renderFilmStrip = (page, index, pageNumbers) => {
+                const pageNum = pageNumbers[page.id];
+                const pageNumStr = pageNum ? String(pageNum).padStart(2, '0') : '00';
+                const showPageNum = settings.showPageNumbers;
+                
+                const bookTitle = pages[0]?.title || 'TITLE';
+                const bookSubtitle = pages[0]?.subtitle || '';
+                
+                const topTextRight = page.pageDate || '00A';
+                const topTextCenter = page.headerText || 'NEG EM';
+                
+                const frameColor = "#222018";
+
+                return (
+                    <div className="absolute inset-0 pointer-events-none z-50 flex flex-col justify-between" style={{ opacity: 0.98 }}>
+                        
+                        {/* Horní pruh (s tmavým pozadím) */}
+                        <div className="w-full h-[18%] flex flex-col relative justify-end pb-3" style={{ backgroundColor: frameColor }}>
+                            <div className="absolute w-full top-3 px-16 flex justify-between items-center z-10">
+                                <span style={{ color: '#b39062', fontSize: '28px', fontWeight: 'bold', fontFamily: 'monospace' }}>
+                                    {showPageNum ? pageNumStr : '00'}
+                                </span>
+                                <span style={{ color: '#b39062', fontSize: '24px', fontFamily: 'monospace', letterSpacing: '4px' }}>
+                                    {topTextCenter} {showPageNum ? String((pageNum || 0) * 100).padStart(6, '0') : ''}
+                                </span>
+                                <span style={{ color: '#b39062', fontSize: '28px', fontWeight: 'bold', fontFamily: 'monospace' }}>
+                                    {topTextRight}
+                                </span>
+                            </div>
+                            
+                            <div className="w-full flex justify-between px-8 relative z-0">
+                                {Array.from({ length: 18 }).map((_, i) => (
+                                    <div key={`th-${i}`} className="w-[3.5%] aspect-[3/4] rounded-md shadow-inner relative overflow-hidden bg-white" >
+                                        <div className="absolute top-0 left-0 right-0 h-3 bg-gradient-to-b from-gray-500 to-transparent opacity-60"></div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                        
+                        {/* Střední Průhled (ZDE JE PRŮHLEDNOST PRO FOTKY) */}
+                        <div className="w-full flex-1 relative flex">
+                            <div className="w-10 h-full border-r-[6px] border-black flex items-center justify-center relative bg-[#222018] shadow-[inset_-5px_0_15px_rgba(0,0,0,0.5)]">
+                            </div>
+
+                            <div className="flex-1 h-full shadow-[inset_0_0_30px_rgba(0,0,0,0.8)] border-y-2 border-black bg-transparent"></div>
+
+                            <div className="w-10 h-full border-l-[6px] border-black flex items-center justify-center relative bg-[#222018] shadow-[inset_5px_0_15px_rgba(0,0,0,0.5)]">
+                            </div>
+                        </div>
+
+                        {/* Spodní pruh (s tmavým pozadím) */}
+                        <div className="w-full h-[18%] flex flex-col relative justify-start pt-3" style={{ backgroundColor: frameColor }}>
+                            <div className="w-full flex justify-between px-8">
+                                {Array.from({ length: 18 }).map((_, i) => (
+                                    <div key={`bh-${i}`} className="w-[3.5%] aspect-[3/4] rounded-md shadow-inner relative overflow-hidden bg-white" >
+                                        <div className="absolute top-0 left-0 right-0 h-3 bg-gradient-to-b from-gray-500 to-transparent opacity-60"></div>
+                                    </div>
+                                ))}
+                            </div>
+                             <div className="w-full flex justify-center items-center mt-4">
+                                <span style={{ color: '#b39062', fontSize: '18px', fontFamily: 'monospace', letterSpacing: '2px', opacity: 0.8 }}>
+                                    {bookTitle} {bookSubtitle ? `- ${bookSubtitle}` : ''}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderPageContent = (page, isExport = false) => {
+                const isFilm = activeTheme.isFilmStrip;
+                
+                const themeStyles = globalBorders && !isFilm
+                    ? { borderWidth: '12px', borderColor: activeTheme.frame, backgroundColor: activeTheme.bg, boxShadow: `inset 0 0 0 4px ${activeTheme.border}` } 
+                    : { backgroundColor: activeTheme.bg };
+                
+                if (settings.tiledBg) {
+                    themeStyles.backgroundImage = `url(${settings.tiledBg})`;
+                    themeStyles.backgroundRepeat = 'repeat';
+                }
+
+                const textStyle = { color: activeTheme.text };
+            
+                const hasPhotoFrame = settings.photoFrame?.show !== false;
+                const photoFramePadding = settings.photoFrame?.size !== undefined ? settings.photoFrame.size : 12;
+                const shadowType = settings.photoFrame?.shadowType || 'lifted';
+                const shadowClass = shadowType === 'lifted' ? 'photo-lift-shadow' : shadowType === 'flat' ? 'shadow-xl' : '';
+                const photoClass = hasPhotoFrame ? `bg-white border border-gray-200 ${shadowClass}` : "";
+                const getPhotoStyle = (extraStyles = {}) => {
+                    return hasPhotoFrame ? { padding: `${photoFramePadding}px`, ...extraStyles } : { ...extraStyles };
+                };
+            
+                const getT = (key) => ({ ...defaultTransform, ...(page[key] || {}) });
+                
+                const renderAsianFrame = () => (
+                    <div className="absolute inset-6 pointer-events-none z-0">
+                        <div className="absolute top-2 left-6 right-6 border-t opacity-40" style={{borderColor: activeTheme.border}}></div>
+                        <div className="absolute bottom-2 left-6 right-6 border-b opacity-40" style={{borderColor: activeTheme.border}}></div>
+                        <div className="absolute top-6 bottom-6 left-2 border-l opacity-40" style={{borderColor: activeTheme.border}}></div>
+                        <div className="absolute top-6 bottom-6 right-2 border-r opacity-40" style={{borderColor: activeTheme.border}}></div>
+                        
+                        <div className="absolute top-4 left-4 right-4 bottom-4 border" style={{borderColor: activeTheme.border}}></div>
+                        
+                        {[ {t:0, l:0}, {t:0, r:0}, {b:0, l:0}, {b:0, r:0} ].map((pos, i) => (
+                            <div key={i} className="absolute w-8 h-8 border bg-transparent flex items-center justify-center" 
+                                 style={{ borderColor: activeTheme.border, top: pos.t !== undefined ? pos.t : 'auto', bottom: pos.b !== undefined ? pos.b : 'auto', left: pos.l !== undefined ? pos.l : 'auto', right: pos.r !== undefined ? pos.r : 'auto' }}>
+                                 <div className="w-4 h-4 border opacity-50" style={{borderColor: activeTheme.border}}></div>
+                            </div>
+                        ))}
+                    </div>
+                );
+
+                const renderStamp = (iStr) => {
+                    const stampId = page[`stamp${iStr}`];
+                    if (!stampId || !STAMPS[stampId]) return null;
+                    const tStamp = getT(`tStamp${iStr}`);
+                    const stampTransform = { ...tStamp, x: tStamp.x === 0 ? 45 : tStamp.x, y: tStamp.y === 0 ? 45 : tStamp.y, z: 20 };
+                    return (
+                        <div className="absolute w-24 h-24 pointer-events-none" style={getTransformStyle(stampTransform)}>
+                            <img src={STAMPS[stampId].url} className="w-full h-full object-contain filter drop-shadow-md" alt="stamp" />
+                        </div>
+                    );
+                };
+
+                const contentWrapperStyle = isFilm ? {
+                    position: 'absolute', top: '18%', bottom: '18%', left: '40px', right: '40px',
+                    backgroundColor: activeTheme.bg,
+                    backgroundImage: settings.tiledBg ? `url(${settings.tiledBg})` : 'none',
+                    backgroundRepeat: 'repeat',
+                    overflow: 'hidden',
+                    zIndex: 10
+                } : {
+                    width: '100%', height: '100%', position: 'relative', zIndex: 10
+                };
+
+                return (
+                    <div className="w-full h-full flex flex-col p-6 relative overflow-hidden" style={{...themeStyles, padding: isFilm ? '0' : '1.5rem'}}>
+                        {settings.frameStyle === 'asian' && globalBorders && !isFilm && renderAsianFrame()}
+                        {isFilm && renderFilmStrip(page, currentIndex, pageNumbers)}
+                        
+                        <div style={contentWrapperStyle}>
+                        
+                        {page.type === TEMPLATES.COVER && (
+                            isFilm ? (
+                                <div className="w-full h-full relative">
+                                    {/* Filmový pás - Fotografie na plné pozadí výřezu */}
+                                    <div className="absolute inset-0 z-0 pointer-events-auto" style={getTransformStyle(page.t1)}>
+                                        {renderImage(page.image, "Úvodní Fotografie", "border-none", getT('t1'), true)}
+                                    </div>
+                                    
+                                    {/* Film Overlay - Zesvětlení fotky o 30% */}
+                                    <div className="absolute inset-0 bg-white/30 pointer-events-none z-10"></div>
+
+                                    {/* Text - Vlevo dole */}
+                                    <div className="absolute bottom-8 left-8 z-20 max-w-xl text-left">
+                                        {page.title === 'YOURTEXT' ? (
+                                            <h1 className="text-7xl mb-2" style={textStyle}><span className="font-bold tracking-tighter">YOUR</span><span className="font-light tracking-widest">TEXT</span></h1>
+                                        ) : (
+                                            <h1 className="text-6xl font-bold font-serif mb-2" style={textStyle}>{page.title}</h1>
+                                        )}
+                                        {page.subtitle && <h2 className="text-xl text-justify mt-3 font-semibold font-sans tracking-widest opacity-90" style={textStyle}>{page.subtitle}</h2>}
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="w-full h-full flex flex-col items-center justify-between p-12">
+                                    {/* Běžná obálka - Fotografie se automaticky vystředí do horního prostoru */}
+                                    <div className="flex-1 w-full flex items-center justify-center relative z-0 pointer-events-none">
+                                        <div className="relative pointer-events-auto" style={getTransformStyle(page.t1)}>
+                                            <div className="w-96 h-auto shadow-xl p-2 bg-white">
+                                                {renderImage(page.image, "Úvodní Fotografie", "border-none", getT('t1'), false)}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Text - Blok dole uprostřed */}
+                                    <div className="relative z-20 p-8 text-center w-full max-w-2xl bg-white/95 mt-8 flex-shrink-0" style={{ border: `4px solid ${activeTheme.border}` }}>
+                                        <h1 className="text-5xl font-serif mb-2" style={textStyle}>{page.title}</h1>
+                                        {page.subtitle && <h2 className="text-2xl text-center mt-3 font-sans tracking-widest opacity-90" style={textStyle}>{page.subtitle}</h2>}
+                                    </div>
+                                </div>
+                            )
+                        )}
+
+                        {page.type === TEMPLATES.BACK_COVER && (
+                            <div className="flex flex-col h-full w-full relative items-center justify-start pt-10">
+                                {/* Středová Fotografie */}
+                                <div className="relative mb-8 mt-4" style={getTransformStyle(page.t1)}>
+                                    <div className={`${photoClass} w-72 h-auto relative`} style={getPhotoStyle(getT('t1').aspect !== 'auto' ? {aspectRatio: getT('t1').aspect} : {aspectRatio: '4/3'})}>
+                                        {renderImage(page.image, "Středová Fotka", "border-none", getT('t1'))}
+                                    </div>
+                                </div>
+
+                                {/* Obyčejný rámeček na text, zmenšené vnitřní i vnější mezery */}
+                                <div className="px-16 py-3 text-center shadow-md relative z-10 w-3/5" style={{ backgroundColor: activeTheme.frame || '#f4ebd0', border: `2px solid ${activeTheme.border || '#d3b873'}` }}>
+                                    <h2 className="text-xl font-bold font-serif mb-1 uppercase tracking-widest" style={textStyle}>{page.title}</h2>
+                                    <p className="text-md font-serif mb-0 leading-tight" style={textStyle}>{page.author}</p>
+                                    <p className="text-sm font-serif leading-tight mt-1" style={textStyle}>{page.year}</p>
+                                </div>
+
+                                {/* Spodní sekce s QR kódem nahraným jako vlastní obrázek */}
+                                <div className="absolute bottom-6 left-0 right-0 flex flex-col items-center justify-end z-20">
+                                    {page.qrImage && (
+                                        <div className="bg-white p-1.5 shadow-md border border-gray-300 mb-3 z-30 w-24 h-24 flex items-center justify-center">
+                                            <img src={page.qrImage} alt="QR Code" className="w-full h-full object-contain" />
+                                        </div>
+                                    )}
+                                    {page.logo && (
+                                        <div className="w-12 h-12 mb-2 relative" style={getTransformStyle(page.tLogo)}>
+                                            <img src={page.logo} alt="Logo" className="w-full h-full object-contain drop-shadow-md" />
+                                        </div>
+                                    )}
+                                    {page.bottomText && <p className="text-xs font-sans font-medium" style={{ ...textStyle, opacity: 0.7 }}>{page.bottomText}</p>}
+                                </div>
+                            </div>
+                        )}
+
+                        {page.type === TEMPLATES.BLANK && ( <div className="w-full h-full"></div> )}
+
+                        {page.type === TEMPLATES.FULL_IMAGE && (
+                            <div className="w-full h-full absolute inset-0" style={getTransformStyle(page.t1)}>
+                                {renderImage(page.image, "Celoobrazovková Fotka", "border-none", getT('t1'), true)}
+                            </div>
+                        )}
+
+                        {page.type === TEMPLATES.TOC && (
+                            <div className="flex flex-col h-full p-12">
+                                <h2 className="text-4xl font-serif mb-12 text-center" style={textStyle}>{page.title}</h2>
+                                <div className="flex-1 overflow-hidden flex justify-center">
+                                    <div className="text-2xl leading-loose whitespace-pre-wrap font-serif w-2/3" style={textStyle}>
+                                        {page.text}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {page.type === TEMPLATES.TEXT && (
+                            <div className="flex flex-col h-full p-8 relative">
+                                {page.image && (
+                                    <div className="absolute top-12 left-12 w-32 h-32 opacity-50 overflow-hidden rounded-full border-4 p-1 z-10" 
+                                         style={{ borderColor: activeTheme.border, ...getTransformStyle(page.t1) }}>
+                                       {renderImage(page.image, "Razítko", "border-none bg-transparent", getT('t1'))}
+                                    </div>
+                                )}
+                                <h2 className="text-4xl font-serif mb-12 text-center mt-4 z-10" style={textStyle}>{page.title}</h2>
+                                <div className="flex-1 overflow-hidden z-10">
+                                    <p className="text-xl leading-relaxed whitespace-pre-wrap columns-1 gap-8 text-justify" style={textStyle}>{page.text}</p>
+                                </div>
+                            </div>
+                        )}
+
+                        {page.type === TEMPLATES.IMAGE_TEXT && (
+                            <div className="flex flex-row h-full p-8 gap-8 relative z-10">
+                                <div className="flex-1 h-full flex flex-col justify-center p-4">
+                                   <div className={`${photoClass} w-full h-auto relative`} style={{...getTransformStyle(page.t1), ...getPhotoStyle(getT('t1').aspect !== 'auto' ? {aspectRatio: getT('t1').aspect} : {aspectRatio: '3/4'})}}>
+                                       {renderImage(page.image1, "Fotografie", "border-none", getT('t1'))}
+                                       {renderStamp('1')}
+                                   </div>
+                                </div>
+                                <div className="flex-1 h-full flex flex-col justify-center">
+                                    <h2 className="text-4xl font-serif mb-6" style={textStyle}>{page.title}</h2>
+                                    <p className="text-xl leading-relaxed whitespace-pre-wrap flex-1 overflow-hidden" style={textStyle}>{page.text}</p>
+                                </div>
+                            </div>
+                        )}
+
+                        {page.type === TEMPLATES.MAP && (
+                            <div className="flex flex-col h-full p-4 relative z-10">
+                                <h2 className="text-3xl font-serif mb-6 text-center" style={textStyle}>{page.title}</h2>
+                                <div className="flex-1 w-full relative border-4 p-2 bg-[#f0f4f8]" style={{ borderColor: activeTheme.border, ...getTransformStyle(page.t1) }}>
+                                    {renderImage(page.image, "Mapa Oblasti", "border-none", getT('t1'))}
+                                </div>
+                            </div>
+                        )}
+
+                        {page.type === TEMPLATES.PHOTO_1 && (
+                            <div className="flex flex-col h-full p-8 items-center justify-center relative z-10">
+                                <div style={getTransformStyle(page.t1)} className="flex flex-col items-center justify-center w-[80%] max-h-[90%]">
+                                    <div className={`${photoClass} w-full flex-shrink-0 relative`} style={getPhotoStyle(getT('t1').aspect !== 'auto' ? {aspectRatio: getT('t1').aspect} : {})}>
+                                        {renderImage(page.image1, "Foto 1", "border-none", getT('t1'))}
+                                        {renderStamp('1')}
+                                    </div>
+                                    {page.caption1 && <p className="mt-6 text-3xl font-serif text-center" style={textStyle}>{page.caption1}</p>}
+                                </div>
+                            </div>
+                        )}
+
+                        {page.type === TEMPLATES.PHOTO_2 && (
+                            <div className="flex flex-row h-full p-8 items-center justify-center gap-12 relative z-10">
+                                <div style={getTransformStyle(page.t1)} className="flex flex-col items-center flex-1 max-h-[90%] justify-center">
+                                    <div className={`${photoClass} w-full flex-shrink-0 relative`} style={getPhotoStyle(getT('t1').aspect !== 'auto' ? {aspectRatio: getT('t1').aspect} : {})}>
+                                        {renderImage(page.image1, "Foto 1", "border-none", getT('t1'))}
+                                        {renderStamp('1')}
+                                    </div>
+                                    {page.caption1 && <p className="mt-6 text-2xl font-serif text-center" style={textStyle}>{page.caption1}</p>}
+                                </div>
+                                <div style={getTransformStyle(page.t2)} className="flex flex-col items-center flex-1 max-h-[90%] justify-center">
+                                    <div className={`${photoClass} w-full flex-shrink-0 relative`} style={getPhotoStyle(getT('t2').aspect !== 'auto' ? {aspectRatio: getT('t2').aspect} : {})}>
+                                        {renderImage(page.image2, "Foto 2", "border-none", getT('t2'))}
+                                        {renderStamp('2')}
+                                    </div>
+                                    {page.caption2 && <p className="mt-6 text-2xl font-serif text-center" style={textStyle}>{page.caption2}</p>}
+                                </div>
+                            </div>
+                        )}
+
+                        {page.type === TEMPLATES.PHOTO_3 && (
+                            <div className="flex flex-col h-full p-4 justify-between gap-4 relative z-10">
+                                <div className="flex justify-center h-[48%] w-full">
+                                    <div style={getTransformStyle(page.t1)} className="flex flex-col items-center w-[50%] h-full">
+                                        <div className={`${photoClass} w-full flex-shrink-0 relative`} style={getPhotoStyle(getT('t1').aspect !== 'auto' ? {aspectRatio: getT('t1').aspect} : {})}>
+                                            {renderImage(page.image1, "Foto 1", "border-none", getT('t1'))}
+                                            {renderStamp('1')}
+                                        </div>
+                                        {page.caption1 && <p className="mt-2 text-xl font-serif" style={textStyle}>{page.caption1}</p>}
+                                    </div>
+                                </div>
+                                <div className="flex flex-row justify-center gap-12 h-[48%] w-full">
+                                    <div style={getTransformStyle(page.t2)} className="flex flex-col items-center w-[40%] h-full">
+                                        <div className={`${photoClass} w-full flex-shrink-0 relative`} style={getPhotoStyle(getT('t2').aspect !== 'auto' ? {aspectRatio: getT('t2').aspect} : {})}>
+                                            {renderImage(page.image2, "Foto 2", "border-none", getT('t2'))}
+                                            {renderStamp('2')}
+                                        </div>
+                                        {page.caption2 && <p className="mt-2 text-xl font-serif" style={textStyle}>{page.caption2}</p>}
+                                    </div>
+                                    <div style={getTransformStyle(page.t3)} className="flex flex-col items-center w-[40%] h-full">
+                                        <div className={`${photoClass} w-full flex-shrink-0 relative`} style={getPhotoStyle(getT('t3').aspect !== 'auto' ? {aspectRatio: getT('t3').aspect} : {})}>
+                                            {renderImage(page.image3, "Foto 3", "border-none", getT('t3'))}
+                                            {renderStamp('3')}
+                                        </div>
+                                        {page.caption3 && <p className="mt-2 text-xl font-serif" style={textStyle}>{page.caption3}</p>}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {page.type === TEMPLATES.UNIVERSAL && (
+                            <div className="w-full h-full relative z-10">
+                                {[1, 2, 3].map(i => page[`txt${i}Active`] && (
+                                    <div key={`txt${i}`} className="absolute top-1/2 left-1/2 w-3/5 -ml-[30%] -mt-[15%]" style={getTransformStyle(page[`tTxt${i}`])}>
+                                        <div className="bg-white/95 p-6 shadow-2xl border-4" style={{ borderColor: activeTheme.border }}>
+                                            <p className="text-xl leading-relaxed whitespace-pre-wrap font-serif text-justify" style={textStyle}>{page[`text${i}`]}</p>
+                                        </div>
+                                    </div>
+                                ))}
+
+                                {[1, 2, 3, 4, 5].map(i => {
+                                    if (!page[`p${i}Active`]) return null;
+                                    const t = getT(`t${i}`);
+                                    const aspect = t.aspect === 'auto' ? '4/3' : t.aspect;
+                                    return (
+                                        <div key={`p${i}`} className="absolute top-1/2 left-1/2 w-[45%] h-auto -ml-[22.5%] -mt-[16%]" style={{...getTransformStyle(t), aspectRatio: aspect}}>
+                                            <div className={`${photoClass} w-full h-full flex flex-col items-center relative`} style={getPhotoStyle()}>
+                                                <div className="w-full flex-1 overflow-hidden relative">
+                                                    {renderImage(page[`image${i}`], `Foto ${i}`, "border-none", t)}
+                                                </div>
+                                                {renderStamp(`${i}`)}
+                                                {page[`caption${i}`] && (
+                                                    <p className="mt-4 text-2xl font-serif text-center" style={textStyle}>{page[`caption${i}`]}</p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+
+                                {/* Vlastní PNG Známky */}
+                                {[1, 2].map(i => {
+                                    if (!page[`customStamp${i}Active`] || !page[`customStamp${i}`]) return null;
+                                    return (
+                                        <div key={`cstamp${i}`} className="absolute top-1/2 left-1/2 w-32 h-32 -ml-16 -mt-16 pointer-events-none" style={getTransformStyle(getT(`tCustomStamp${i}`))}>
+                                            <img src={page[`customStamp${i}`]} className="w-full h-full object-contain filter drop-shadow-md" alt={`Custom Stamp ${i}`} />
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                        </div>
+
+                        {/* Paginace (Číslo strany) - skryto pokud je Film Strip, protoze to resi sam */}
+                        {settings.showPageNumbers && pageNumbers[page.id] && !isFilm && (
+                            <>
+                                {settings.pageNumberStyle === 'corner' ? (
+                                    <div className="absolute bottom-10 right-10 z-20 font-serif text-2xl pointer-events-none" style={{color: activeTheme.text}}>
+                                        {pageNumbers[page.id]}
+                                    </div>
+                                ) : (
+                                    <div className="absolute bottom-6 left-0 right-0 flex justify-center z-20 pointer-events-none">
+                                        <span className="inline-block px-4 py-1 bg-white/80 rounded-full font-bold text-lg shadow-sm" style={{color: activeTheme.text}}>
+                                            - {pageNumbers[page.id]} -
+                                        </span>
+                                    </div>
+                                )}
+                            </>
+                        )}
+                        
+                        {/* Univerzální pole pro Datum a Nadpis zobrazené mimo Film */}
+                        {!isFilm && page.pageDate && (
+                            <div className="absolute top-6 right-8 text-sm font-bold z-50 opacity-70">
+                                {page.pageDate}
+                            </div>
+                        )}
+                        {!isFilm && page.headerText && (
+                            <div className="absolute top-6 left-1/2 transform -translate-x-1/2 text-sm font-bold z-50 opacity-70">
+                                {page.headerText}
+                            </div>
+                        )}
+                    </div>
+                );
+            };
+
+            const ImageTransformControls = ({ tKey, isImage = true }) => {
+                const t = { ...defaultTransform, ...(currentPage[tKey] || {}) };
+                
+                const handleNumChange = (property, value, isFloat = false) => {
+                    let parsed = isFloat ? parseFloat(value) : parseInt(value);
+                    if (isNaN(parsed)) parsed = property === 'scale' ? 1 : 0;
+                    updateTransform(tKey, property, parsed);
+                };
+
+                return (
+                    <div className="mt-2 bg-gray-100 p-3 rounded border text-xs shadow-inner">
+                        <div className="grid grid-cols-2 gap-3">
+                            <div>
+                                <div className="flex justify-between items-center mb-1">
+                                    <label className="text-gray-500 font-semibold">Zoom</label>
+                                    <div className="flex items-center">
+                                        <input type="number" step="0.05" value={t.scale} onChange={e => handleNumChange('scale', e.target.value, true)} className="w-14 p-1 text-right border border-gray-300 rounded outline-none focus:ring-1 focus:ring-blue-400" />
+                                    </div>
+                                </div>
+                                <input type="range" min="0.1" max="3" step="0.05" value={t.scale} onChange={e => updateTransform(tKey, 'scale', parseFloat(e.target.value))} className="w-full accent-blue-600" />
+                            </div>
+                            <div>
+                                <div className="flex justify-between items-center mb-1">
+                                    <label className="text-gray-500 font-semibold">Natočení</label>
+                                    <div className="flex items-center">
+                                        <input type="number" step="1" value={t.rotate} onChange={e => handleNumChange('rotate', e.target.value)} className="w-14 p-1 text-right border border-gray-300 rounded outline-none focus:ring-1 focus:ring-blue-400" />
+                                        <span className="ml-1 text-gray-400 font-bold">°</span>
+                                    </div>
+                                </div>
+                                <input type="range" min="-180" max="180" step="1" value={t.rotate} onChange={e => updateTransform(tKey, 'rotate', parseInt(e.target.value))} className="w-full accent-blue-600" />
+                            </div>
+                            <div>
+                                <div className="flex justify-between items-center mb-1">
+                                    <label className="text-gray-500 font-semibold">Posun X</label>
+                                    <div className="flex items-center">
+                                        <input type="number" step="1" value={t.x} onChange={e => handleNumChange('x', e.target.value)} className="w-14 p-1 text-right border border-gray-300 rounded outline-none focus:ring-1 focus:ring-blue-400" />
+                                        <span className="ml-1 text-gray-400 font-bold">%</span>
+                                    </div>
+                                </div>
+                                <input type="range" min="-100" max="100" step="1" value={t.x} onChange={e => updateTransform(tKey, 'x', parseInt(e.target.value))} className="w-full accent-blue-600" />
+                            </div>
+                            <div>
+                                <div className="flex justify-between items-center mb-1">
+                                    <label className="text-gray-500 font-semibold">Posun Y</label>
+                                    <div className="flex items-center">
+                                        <input type="number" step="1" value={t.y} onChange={e => handleNumChange('y', e.target.value)} className="w-14 p-1 text-right border border-gray-300 rounded outline-none focus:ring-1 focus:ring-blue-400" />
+                                        <span className="ml-1 text-gray-400 font-bold">%</span>
+                                    </div>
+                                </div>
+                                <input type="range" min="-100" max="100" step="1" value={t.y} onChange={e => updateTransform(tKey, 'y', parseInt(e.target.value))} className="w-full accent-blue-600" />
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-gray-300">
+                            <div>
+                                <label className="text-gray-500 font-semibold mb-1 block">Z-Index (Pořadí)</label>
+                                <input type="number" step="1" value={t.z} onChange={e => handleNumChange('z', e.target.value)} className="w-full p-1 border border-gray-300 rounded outline-none focus:ring-1 focus:ring-blue-400" />
+                            </div>
+                            {isImage && (
+                                <>
+                                    <div>
+                                        <label className="text-gray-500 font-semibold mb-1 block">Tvar rámečku</label>
+                                        <select value={t.aspect} onChange={e => updateTransform(tKey, 'aspect', e.target.value)} className="w-full p-1 border border-gray-300 rounded outline-none focus:ring-1 focus:ring-blue-400">
+                                            <option value="4/3">4:3 (Na šířku)</option>
+                                            <option value="3/4">3:4 (Na výšku)</option>
+                                            <option value="1/1">1:1 (Čtverec)</option>
+                                            <option value="16/9">16:9 (Široký)</option>
+                                            <option value="auto">Volný (Auto)</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="text-gray-500 font-semibold mb-1 block">Výplň fotky</label>
+                                        <select value={t.fit} onChange={e => updateTransform(tKey, 'fit', e.target.value)} className="w-full p-1 border border-gray-300 rounded outline-none focus:ring-1 focus:ring-blue-400">
+                                            <option value="cover">Vyplnit (Ořez)</option>
+                                            <option value="contain">Přizpůsobit</option>
+                                            <option value="fill">Roztáhnout</option>
+                                            <option value="none">1:1 (Původní)</option>
+                                        </select>
+                                    </div>
+                                </>
+                            )}
+                        </div>
+
+                        {isImage && (
+                            <div className="mt-4 pt-3 border-t border-gray-300">
+                                <label className="text-blue-700 font-bold mb-2 block text-xs uppercase tracking-wider">Úprava fotky uvnitř rámečku</label>
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <div className="flex justify-between items-center mb-1">
+                                            <label className="text-gray-500 font-semibold">Zoom</label>
+                                            <input type="number" step="0.05" value={t.imgScale !== undefined ? t.imgScale : 1} onChange={e => handleNumChange('imgScale', e.target.value, true)} className="w-14 p-1 text-right border border-gray-300 rounded outline-none focus:ring-1 focus:ring-blue-400" />
+                                        </div>
+                                        <input type="range" min="0.1" max="5" step="0.05" value={t.imgScale !== undefined ? t.imgScale : 1} onChange={e => updateTransform(tKey, 'imgScale', parseFloat(e.target.value))} className="w-full accent-blue-600" />
+                                    </div>
+                                    <div>
+                                        <div className="flex justify-between items-center mb-1">
+                                            <label className="text-gray-500 font-semibold">Natočení</label>
+                                            <input type="number" step="1" value={t.imgRotate !== undefined ? t.imgRotate : 0} onChange={e => handleNumChange('imgRotate', e.target.value)} className="w-14 p-1 text-right border border-gray-300 rounded outline-none focus:ring-1 focus:ring-blue-400" />
+                                        </div>
+                                        <input type="range" min="-180" max="180" step="1" value={t.imgRotate !== undefined ? t.imgRotate : 0} onChange={e => updateTransform(tKey, 'imgRotate', parseInt(e.target.value))} className="w-full accent-blue-600" />
+                                    </div>
+                                    <div>
+                                        <div className="flex justify-between items-center mb-1">
+                                            <label className="text-gray-500 font-semibold">Posun X</label>
+                                            <input type="number" step="1" value={t.imgX !== undefined ? t.imgX : 0} onChange={e => handleNumChange('imgX', e.target.value)} className="w-14 p-1 text-right border border-gray-300 rounded outline-none focus:ring-1 focus:ring-blue-400" />
+                                        </div>
+                                        <input type="range" min="-100" max="100" step="1" value={t.imgX !== undefined ? t.imgX : 0} onChange={e => updateTransform(tKey, 'imgX', parseInt(e.target.value))} className="w-full accent-blue-600" />
+                                    </div>
+                                    <div>
+                                        <div className="flex justify-between items-center mb-1">
+                                            <label className="text-gray-500 font-semibold">Posun Y</label>
+                                            <input type="number" step="1" value={t.imgY !== undefined ? t.imgY : 0} onChange={e => handleNumChange('imgY', e.target.value)} className="w-14 p-1 text-right border border-gray-300 rounded outline-none focus:ring-1 focus:ring-blue-400" />
+                                        </div>
+                                        <input type="range" min="-100" max="100" step="1" value={t.imgY !== undefined ? t.imgY : 0} onChange={e => updateTransform(tKey, 'imgY', parseInt(e.target.value))} className="w-full accent-blue-600" />
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                );
+            };
+
+            const renderEditor = () => {
+                if (!currentPage) return null;
+                const inputClasses = "w-full p-2 border border-gray-300 rounded mb-4 focus:ring-2 focus:ring-blue-400 outline-none text-sm bg-white";
+                const labelClasses = "block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wider";
+
+                const StampControls = ({ iStr }) => (
+                    <div className="mt-3 pt-3 border-t border-gray-200">
+                        <label className="block text-xs font-bold text-blue-600 mb-1 uppercase tracking-wider">Dekorační známka</label>
+                        <select className={inputClasses} value={currentPage[`stamp${iStr}`] || ''} onChange={(e) => updatePageData(`stamp${iStr}`, e.target.value)}>
+                            <option value="">-- Bez známky --</option>
+                            {Object.keys(STAMPS).map(k => <option key={k} value={k}>{STAMPS[k].name}</option>)}
+                        </select>
+                        {currentPage[`stamp${iStr}`] && (
+                            <ImageTransformControls tKey={`tStamp${iStr}`} isImage={false} />
+                        )}
+                    </div>
+                );
+
+                return (
+                    <div className="space-y-4">
+                        {/* Společné pole pro Datum a Nadpis */}
+                        <div className="p-3 bg-gray-50 border border-gray-200 rounded mb-4 shadow-sm">
+                            <label className={labelClasses}>Datum (vpravo nahoře)</label>
+                            <input type="text" className={`${inputClasses} mb-3`} value={currentPage.pageDate || ''} onChange={(e) => updatePageData('pageDate', e.target.value)} placeholder="Např. 14. 8. 2026 nebo 00A" />
+                            <label className={labelClasses}>Horní popisek (střed)</label>
+                            <input type="text" className={`${inputClasses} mb-0`} value={currentPage.headerText || ''} onChange={(e) => updatePageData('headerText', e.target.value)} placeholder="Název místa, události..." />
+                        </div>
+                        
+                        {(currentPage.type === TEMPLATES.COVER) && (
+                            <>
+                                <div><label className={labelClasses}>Název publikace</label><input type="text" className={inputClasses} value={currentPage.title} onChange={(e) => updatePageData('title', e.target.value)} /></div>
+                                <div><label className={labelClasses}>Podtitul / Text</label><textarea className={`${inputClasses} h-24`} value={currentPage.subtitle} onChange={(e) => updatePageData('subtitle', e.target.value)} /></div>
+                                <div><label className={labelClasses}>Fotografie na pozadí</label><input type="file" accept="image/*" className={inputClasses} onChange={(e) => handleImageUpload(e, 'image')} />
+                                    {currentPage.image && <ImageTransformControls tKey="t1" />}
+                                </div>
+                            </>
+                        )}
+                        {(currentPage.type === TEMPLATES.BACK_COVER) && (
+                            <>
+                                <div><label className={labelClasses}>Středová fotografie</label><input type="file" accept="image/*" className={inputClasses} onChange={(e) => handleImageUpload(e, 'image')} />
+                                    {currentPage.image && <ImageTransformControls tKey="t1" />}
+                                </div>
+                                <div className="border-t pt-4">
+                                    <label className={labelClasses}>Název / Hlavní text</label><input type="text" className={inputClasses} value={currentPage.title} onChange={(e) => updatePageData('title', e.target.value)} />
+                                    <label className={labelClasses}>Autor / Podnadpis</label><input type="text" className={inputClasses} value={currentPage.author} onChange={(e) => updatePageData('author', e.target.value)} />
+                                    <label className={labelClasses}>Rok / Doplňující text</label><input type="text" className={inputClasses} value={currentPage.year} onChange={(e) => updatePageData('year', e.target.value)} />
+                                </div>
+                                <div className="border-t pt-4">
+                                    <label className={labelClasses}>Vlastní QR kód (Obrázek PNG/JPG)</label><input type="file" accept="image/*" className={inputClasses} onChange={(e) => handleImageUpload(e, 'qrImage')} />
+                                    <label className={labelClasses}>Logo (Průhledné PNG/SVG)</label><input type="file" accept="image/*" className={inputClasses} onChange={(e) => handleImageUpload(e, 'logo')} />
+                                    {currentPage.logo && <ImageTransformControls tKey="tLogo" isImage={false} />}
+                                    <label className={labelClasses}>Text pod logem</label><input type="text" className={inputClasses} value={currentPage.bottomText || ''} onChange={(e) => updatePageData('bottomText', e.target.value)} />
+                                </div>
+                            </>
+                        )}
+                        {currentPage.type === TEMPLATES.TOC && (
+                            <>
+                                <div><label className={labelClasses}>Nadpis obsahu</label><input type="text" className={inputClasses} value={currentPage.title} onChange={(e) => updatePageData('title', e.target.value)} /></div>
+                                <div><label className={labelClasses}>Seznam kapitol</label><textarea className={`${inputClasses} h-64 resize-none`} value={currentPage.text} onChange={(e) => updatePageData('text', e.target.value)} /></div>
+                            </>
+                        )}
+                        {currentPage.type === TEMPLATES.TEXT && (
+                            <>
+                                <div><label className={labelClasses}>Nadpis</label><input type="text" className={inputClasses} value={currentPage.title} onChange={(e) => updatePageData('title', e.target.value)} /></div>
+                                <div><label className={labelClasses}>Text publikace</label><textarea className={`${inputClasses} h-48 resize-none`} value={currentPage.text} onChange={(e) => updatePageData('text', e.target.value)} /></div>
+                                <div><label className={labelClasses}>Razítko / Symbol</label><input type="file" accept="image/*" className={inputClasses} onChange={(e) => handleImageUpload(e, 'image')} />
+                                    {currentPage.image && <ImageTransformControls tKey="t1" />}
+                                </div>
+                            </>
+                        )}
+                        {currentPage.type === TEMPLATES.IMAGE_TEXT && (
+                            <>
+                                <div><label className={labelClasses}>Nadpis</label><input type="text" className={inputClasses} value={currentPage.title} onChange={(e) => updatePageData('title', e.target.value)} /></div>
+                                <div><label className={labelClasses}>Text sloupce</label><textarea className={`${inputClasses} h-32 resize-none`} value={currentPage.text} onChange={(e) => updatePageData('text', e.target.value)} /></div>
+                                <div className="bg-gray-50 p-3 rounded border border-gray-200"><label className={labelClasses}>Obrázek levého sloupce</label><input type="file" accept="image/*" className={inputClasses} onChange={(e) => handleImageUpload(e, 'image1')} />
+                                    {currentPage.image1 && <ImageTransformControls tKey="t1" />}
+                                    <StampControls iStr="1" />
+                                </div>
+                            </>
+                        )}
+                        {(currentPage.type === TEMPLATES.FULL_IMAGE || currentPage.type === TEMPLATES.MAP) && (
+                            <>
+                                <div><label className={labelClasses}>Nadpis / Popis</label><input type="text" className={inputClasses} value={currentPage.title} onChange={(e) => updatePageData('title', e.target.value)} /></div>
+                                <div><label className={labelClasses}>Obrázek / Mapa</label><input type="file" accept="image/*" className={inputClasses} onChange={(e) => handleImageUpload(e, 'image')} />
+                                    {currentPage.image && <ImageTransformControls tKey="t1" />}
+                                </div>
+                            </>
+                        )}
+                        {currentPage.type.startsWith('photo_') && (
+                            <>
+                                <div className="bg-gray-50 p-3 rounded border border-gray-200"><label className={labelClasses}>Fotografie 1</label><input type="file" accept="image/*" className={inputClasses} onChange={(e) => handleImageUpload(e, 'image1')} /><input type="text" placeholder="Popisek 1" className={inputClasses} value={currentPage.caption1 || ''} onChange={(e) => updatePageData('caption1', e.target.value)} />
+                                    {currentPage.image1 && <ImageTransformControls tKey="t1" />}
+                                    <StampControls iStr="1" />
+                                </div>
+                                {(currentPage.type === TEMPLATES.PHOTO_2 || currentPage.type === TEMPLATES.PHOTO_3) && (
+                                    <div className="bg-gray-50 p-3 rounded border border-gray-200 mt-4"><label className={labelClasses}>Fotografie 2</label><input type="file" accept="image/*" className={inputClasses} onChange={(e) => handleImageUpload(e, 'image2')} /><input type="text" placeholder="Popisek 2" className={inputClasses} value={currentPage.caption2 || ''} onChange={(e) => updatePageData('caption2', e.target.value)} />
+                                        {currentPage.image2 && <ImageTransformControls tKey="t2" />}
+                                        <StampControls iStr="2" />
+                                    </div>
+                                )}
+                                {currentPage.type === TEMPLATES.PHOTO_3 && (
+                                    <div className="bg-gray-50 p-3 rounded border border-gray-200 mt-4"><label className={labelClasses}>Fotografie 3</label><input type="file" accept="image/*" className={inputClasses} onChange={(e) => handleImageUpload(e, 'image3')} /><input type="text" placeholder="Popisek 3" className={inputClasses} value={currentPage.caption3 || ''} onChange={(e) => updatePageData('caption3', e.target.value)} />
+                                        {currentPage.image3 && <ImageTransformControls tKey="t3" />}
+                                        <StampControls iStr="3" />
+                                    </div>
+                                )}
+                            </>
+                        )}
+
+                        {currentPage.type === TEMPLATES.UNIVERSAL && (
+                            <div className="space-y-4">
+                                <div className="p-3 bg-indigo-50 border border-indigo-200 rounded text-sm text-indigo-800">
+                                    <strong>Univerzální Scrapbook:</strong> Zapněte si přesně ty prvky, které potřebujete, a volně je rozmístěte, natočte a zvětšete.
+                                </div>
+                                
+                                <h4 className="font-bold text-gray-500 uppercase text-xs tracking-wider border-b pb-1 mt-4">Fotografie</h4>
+                                {[1, 2, 3, 4, 5].map(i => (
+                                    <div key={`u-p${i}`} className={`p-3 rounded border ${currentPage[`p${i}Active`] ? 'bg-gray-50 border-gray-300 shadow-sm' : 'bg-white border-gray-100 opacity-70'}`}>
+                                        <label className="flex items-center space-x-2 font-bold text-sm cursor-pointer mb-2">
+                                            <input type="checkbox" checked={currentPage[`p${i}Active`]} onChange={e => updatePageData(`p${i}Active`, e.target.checked)} className="w-4 h-4 rounded text-blue-600"/>
+                                            <span>Zapnout Fotografii {i}</span>
+                                        </label>
+                                        {currentPage[`p${i}Active`] && (
+                                            <div className="mt-3 space-y-2">
+                                                <input type="file" accept="image/*" className={inputClasses} onChange={(e) => handleImageUpload(e, `image${i}`)} />
+                                                <input type="text" placeholder={`Volitelný popisek k fotce ${i}`} className={inputClasses} value={currentPage[`caption${i}`] || ''} onChange={(e) => updatePageData(`caption${i}`, e.target.value)} />
+                                                <ImageTransformControls tKey={`t${i}`} />
+                                                <StampControls iStr={`${i}`} />
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+
+                                <h4 className="font-bold text-gray-500 uppercase text-xs tracking-wider border-b pb-1 mt-6">Textová pole s rámečkem</h4>
+                                {[1, 2, 3].map(i => (
+                                    <div key={`u-txt${i}`} className={`p-3 rounded border ${currentPage[`txt${i}Active`] ? 'bg-blue-50 border-blue-200 shadow-sm' : 'bg-white border-gray-100 opacity-70'}`}>
+                                        <label className="flex items-center space-x-2 font-bold text-sm cursor-pointer mb-2 text-blue-900">
+                                            <input type="checkbox" checked={currentPage[`txt${i}Active`]} onChange={e => updatePageData(`txt${i}Active`, e.target.checked)} className="w-4 h-4 rounded text-blue-600"/>
+                                            <span>Zapnout Textové pole {i}</span>
+                                        </label>
+                                        {currentPage[`txt${i}Active`] && (
+                                            <div className="mt-3 space-y-2">
+                                                <textarea className={`${inputClasses} h-24 resize-none`} value={currentPage[`text${i}`]} onChange={(e) => updatePageData(`text${i}`, e.target.value)} />
+                                                <ImageTransformControls tKey={`tTxt${i}`} isImage={false} />
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+
+                                <h4 className="font-bold text-gray-500 uppercase text-xs tracking-wider border-b pb-1 mt-6">Vlastní dekorační známky (PNG)</h4>
+                                {[1, 2].map(i => (
+                                    <div key={`u-cstamp${i}`} className={`p-3 rounded border ${currentPage[`customStamp${i}Active`] ? 'bg-orange-50 border-orange-200 shadow-sm' : 'bg-white border-gray-100 opacity-70'}`}>
+                                        <label className="flex items-center space-x-2 font-bold text-sm cursor-pointer mb-2 text-orange-900">
+                                            <input type="checkbox" checked={currentPage[`customStamp${i}Active`]} onChange={e => updatePageData(`customStamp${i}Active`, e.target.checked)} className="w-4 h-4 rounded text-orange-600"/>
+                                            <span>Zapnout Vlastní známku {i}</span>
+                                        </label>
+                                        {currentPage[`customStamp${i}Active`] && (
+                                            <div className="mt-3 space-y-2">
+                                                <input type="file" accept="image/png, image/jpeg, image/webp" className={inputClasses} onChange={(e) => handleImageUpload(e, `customStamp${i}`)} />
+                                                {currentPage[`customStamp${i}`] && (
+                                                    <ImageTransformControls tKey={`tCustomStamp${i}`} isImage={false} />
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+
+                        {currentPage.type === TEMPLATES.BLANK && (
+                            <p className="text-gray-500 text-sm text-center py-8">Tato stránka zůstane zcela prázdná.</p>
+                        )}
+                    </div>
+                );
+            };
+
+            const renderGlobalSettings = () => {
+                const labelClasses = "block text-xs font-bold text-gray-500 mb-1 uppercase tracking-wider mt-4";
+                const inputClasses = "w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-400 outline-none text-sm bg-white";
+                
+                return (
+                    <div className="space-y-4">
+                        <div>
+                            <label className={labelClasses}>Vzhled a téma</label>
+                            <select className={inputClasses} value={settings.theme} onChange={(e) => setSettings({...settings, theme: e.target.value})}>
+                                {Object.values(THEMES).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                            </select>
+                        </div>
+                        
+                        <div className="p-3 border rounded bg-gray-50 mt-4">
+                            <label className="flex items-center space-x-2 font-bold text-sm cursor-pointer mb-2">
+                                <input type="checkbox" checked={settings.customColors.active} onChange={e => setSettings({...settings, customColors: {...settings.customColors, active: e.target.checked}})} className="w-4 h-4 rounded text-blue-600"/>
+                                <span>Přepsat barvy vlastními</span>
+                            </label>
+                            {settings.customColors.active && (
+                                <div className="grid grid-cols-2 gap-2 mt-3">
+                                    <div><label className="text-xs text-gray-500">Pozadí</label><input type="color" value={settings.customColors.bg} onChange={e => setSettings({...settings, customColors: {...settings.customColors, bg: e.target.value}})} className="w-full h-8 cursor-pointer"/></div>
+                                    <div><label className="text-xs text-gray-500">Ozdobný Rámeček</label><input type="color" value={settings.customColors.frame} onChange={e => setSettings({...settings, customColors: {...settings.customColors, frame: e.target.value}})} className="w-full h-8 cursor-pointer"/></div>
+                                    <div><label className="text-xs text-gray-500">Okraj / Linky</label><input type="color" value={settings.customColors.border} onChange={e => setSettings({...settings, customColors: {...settings.customColors, border: e.target.value}})} className="w-full h-8 cursor-pointer"/></div>
+                                    <div><label className="text-xs text-gray-500">Písmo</label><input type="color" value={settings.customColors.text} onChange={e => setSettings({...settings, customColors: {...settings.customColors, text: e.target.value}})} className="w-full h-8 cursor-pointer"/></div>
+                                </div>
+                            )}
+                        </div>
+
+                        <div>
+                            <label className={labelClasses}>Dlaždicové pozadí (Obrázek)</label>
+                            <input type="file" accept="image/*" className={inputClasses} onChange={(e) => {
+                                const f = e.target.files[0];
+                                if(f) {
+                                    const r = new FileReader();
+                                    r.onloadend = () => setSettings({...settings, tiledBg: r.result});
+                                    r.readAsDataURL(f);
+                                }
+                            }} />
+                            {settings.tiledBg && (
+                                <button onClick={() => setSettings({...settings, tiledBg: null})} className="mt-2 text-xs text-red-500 hover:underline">Odstranit vlastní pozadí</button>
+                            )}
+                        </div>
+
+                        <div className="pt-4 border-t mt-4">
+                            <label className="font-bold text-xs text-gray-500 block mb-1">Styl ozdobného rámečku stránky</label>
+                            <select value={settings.frameStyle || 'simple'} onChange={e => setSettings({...settings, frameStyle: e.target.value})} className={inputClasses}>
+                                <option value="simple">Jednoduchý okraj a stín</option>
+                                <option value="asian">Asijský vzor (čtvercové rohy)</option>
+                            </select>
+                        </div>
+
+                        <div className="pt-4 border-t mt-4">
+                            <label className="flex items-center space-x-2 font-bold text-sm cursor-pointer mb-2">
+                                <input type="checkbox" checked={settings.showPageNumbers} onChange={e => setSettings({...settings, showPageNumbers: e.target.checked})} className="w-4 h-4 rounded text-blue-600"/>
+                                <span>Automaticky číslovat strany</span>
+                            </label>
+                            {settings.showPageNumbers && (
+                                <select value={settings.pageNumberStyle} onChange={e => setSettings({...settings, pageNumberStyle: e.target.value})} className={inputClasses}>
+                                    <option value="corner">Decentní v pravém dolním rohu</option>
+                                    <option value="pill">Středová bublina s podkladem</option>
+                                </select>
+                            )}
+                            <p className="text-xs text-gray-400 mt-1">Vynechá Úvod, obálky a prázdné strany na začátku/konci.</p>
+                        </div>
+
+                        <div className="pt-4 border-t mt-4">
+                            <label className="flex items-center space-x-2 font-bold text-sm cursor-pointer mb-2">
+                                <input type="checkbox" checked={settings.photoFrame?.show !== false} onChange={e => setSettings({...settings, photoFrame: {...(settings.photoFrame || {size: 12, shadowType: 'lifted'}), show: e.target.checked}})} className="w-4 h-4 rounded text-blue-600"/>
+                                <span>Zobrazit rámečky okolo fotografií</span>
+                            </label>
+                            {settings.photoFrame?.show !== false && (
+                                <div className="mt-2 pl-6 space-y-4 bg-gray-50 p-3 rounded border border-gray-200">
+                                    <div>
+                                        <div className="flex justify-between items-center mb-1 text-xs text-gray-500">
+                                            <label className="font-bold">Velikost rámečku (okraje)</label>
+                                            <span className="font-bold bg-white px-2 py-1 border rounded">{settings.photoFrame?.size !== undefined ? settings.photoFrame.size : 12} px</span>
+                                        </div>
+                                        <input type="range" min="0" max="40" step="1" value={settings.photoFrame?.size !== undefined ? settings.photoFrame.size : 12} onChange={e => setSettings({...settings, photoFrame: {...(settings.photoFrame || {show: true, shadowType: 'lifted'}), size: parseInt(e.target.value)}})} className="w-full accent-blue-600 mt-2" />
+                                    </div>
+                                    <div>
+                                        <label className="font-bold text-xs text-gray-500 block mb-1">Styl stínu rámečku</label>
+                                        <select value={settings.photoFrame?.shadowType || 'lifted'} onChange={e => setSettings({...settings, photoFrame: {...(settings.photoFrame || {show: true, size: 12}), shadowType: e.target.value}})} className={inputClasses}>
+                                            <option value="lifted">Zvednuté rohy (3D efekt)</option>
+                                            <option value="flat">Klasický stín (Plochý)</option>
+                                            <option value="none">Bez stínu</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                );
+            };
+
+            return (
+                <div className="flex h-full w-full bg-gray-100">
+                    <div id="export-container">
+                        {pages.map((p, idx) => (
+                            <div key={`exp-${p.id}`} id={`export-page-${idx}`} className="page-wrapper">
+                                {renderPageContent(p, true)}
+                            </div>
+                        ))}
+                    </div>
+
+                    {isExporting && (
+                        <div className="fixed inset-0 bg-gray-900/80 z-50 flex flex-col items-center justify-center text-white backdrop-blur-sm">
+                            <IconSpinner />
+                            <h2 className="text-2xl font-bold mt-4">Pracuji...</h2>
+                            <p className="text-gray-300 mt-2">{exportStatusText}</p>
+                        </div>
+                    )}
+
+                    {/* LEVÝ PANEL */}
+                    <div className="w-64 bg-white shadow-xl flex flex-col z-10 flex-shrink-0">
+                        <div className="p-4 bg-gray-800 text-white">
+                            <h1 className="font-bold text-lg leading-tight">H5 PhotoBook<br/>Generator</h1>
+                            <p className="text-xs text-gray-400 mt-1">Verze v2.7</p>
+                        </div>
+                        
+                        <div className="flex-1 overflow-y-auto p-4 space-y-2 bg-gray-50 custom-scrollbar">
+                            <h3 className="text-xs font-bold text-gray-400 uppercase mb-2">Stránky ({pages.length})</h3>
+                            {pages.map((p, idx) => (
+                                <div key={p.id} onClick={() => {setCurrentIndex(idx); setActiveTab('page');}}
+                                     className={`p-2 rounded border cursor-pointer flex flex-col transition-colors ${currentIndex === idx ? 'border-blue-500 bg-blue-50 shadow-sm' : 'border-gray-200 bg-white hover:bg-gray-100'}`}>
+                                    <div className="flex justify-between items-center">
+                                        <span className="font-semibold text-xs truncate mr-2" title={TEMPLATE_NAMES[p.type]}>
+                                            {idx + 1}. {TEMPLATE_NAMES[p.type]}
+                                        </span>
+                                        <div className="flex space-x-1 flex-shrink-0">
+                                            <button onClick={(e) => { e.stopPropagation(); movePage(idx, -1); }} className="text-gray-400 hover:text-gray-800"><IconUp/></button>
+                                            <button onClick={(e) => { e.stopPropagation(); movePage(idx, 1); }} className="text-gray-400 hover:text-gray-800"><IconDown/></button>
+                                            <button onClick={(e) => { e.stopPropagation(); removePage(idx); }} className="text-red-400 hover:text-red-600"><IconTrash/></button>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+
+                        <div className="p-4 border-t bg-white flex flex-col gap-2">
+                            <h3 className="text-xs font-bold text-gray-400 uppercase">Přidat stránku</h3>
+                            <select className="w-full p-2 text-sm border border-gray-300 rounded bg-gray-50 outline-none" value={selectedTemplateToAdd} onChange={e => setSelectedTemplateToAdd(e.target.value)}>
+                                {Object.entries(TEMPLATE_NAMES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                            </select>
+                            <button onClick={() => addPage(selectedTemplateToAdd)} className="w-full bg-gray-800 hover:bg-gray-700 text-white p-2 rounded text-sm font-bold transition">
+                                Přidat novou
+                            </button>
+                        </div>
+
+                        <div className="p-4 border-t bg-gray-800 text-white text-xs flex justify-between gap-2">
+                            <input type="file" accept=".json" ref={fileInputRef} onChange={loadProject} className="hidden" />
+                            <button onClick={() => fileInputRef.current.click()} className="flex items-center justify-center bg-gray-700 hover:bg-gray-600 rounded p-2 flex-1"><IconUpload /><span className="ml-1">Načíst</span></button>
+                            <button onClick={saveProject} className="flex items-center justify-center bg-blue-600 hover:bg-blue-500 rounded p-2 flex-1 shadow"><IconSave /><span className="ml-1">Uložit projekt</span></button>
+                        </div>
+                    </div>
+
+                    {/* PROSTŘEDNÍ PANEL (Náhled + Exporty) */}
+                    <div className="flex-1 flex flex-col relative overflow-hidden bg-gray-200">
+                        <div className="p-3 bg-white shadow-md flex justify-between items-center z-10">
+                            <button onClick={() => setGlobalBorders(!globalBorders)} className="flex items-center px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded text-sm font-semibold text-gray-700 transition">
+                                {globalBorders ? <IconCheckSquare /> : <IconSquare />} <span className="ml-2">Ozdobné rámečky</span>
+                            </button>
+                            
+                            <div className="flex space-x-2">
+                                <button onClick={saveSingleWebP} title="Uloží pouze aktuálně vybranou stranu" className="flex items-center px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-sm font-semibold shadow transition">
+                                    <IconImageDown /> <span className="ml-2 hidden lg:inline">Uložit kartu (WebP)</span>
+                                </button>
+                                <button onClick={generateCBZ} title="Uloží všechny strany do CBZ archivu" className="flex items-center px-3 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded text-sm font-semibold shadow transition">
+                                    <IconArchive /> <span className="ml-2 hidden lg:inline">Export CBZ</span>
+                                </button>
+                                <button onClick={generatePDF} title="Uloží všechny strany do PDF" className="flex items-center px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm font-semibold shadow transition">
+                                    <IconPDF /> <span className="ml-2 hidden lg:inline">Export PDF</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div className="flex-1 overflow-auto p-12 flex justify-center items-start custom-scrollbar">
+                            <div className="aspect-[1.414/1] w-full max-w-5xl bg-white shadow-2xl flex-shrink-0 relative overflow-hidden transition-all duration-300 ease-in-out">
+                                {renderPageContent(currentPage, false)}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* PRAVÝ PANEL (Editor) */}
+                    <div className="w-80 bg-white shadow-xl flex flex-col z-10 flex-shrink-0">
+                        <div className="flex border-b bg-gray-50">
+                            <button onClick={() => setActiveTab('page')} className={`flex-1 p-3 text-sm font-bold flex items-center justify-center gap-2 ${activeTab === 'page' ? 'border-b-2 border-blue-500 text-blue-600 bg-white' : 'text-gray-500 hover:bg-gray-100'}`}>
+                                <span>Stránka</span>
+                            </button>
+                            <button onClick={() => setActiveTab('global')} className={`flex-1 p-3 text-sm font-bold flex items-center justify-center gap-2 ${activeTab === 'global' ? 'border-b-2 border-blue-500 text-blue-600 bg-white' : 'text-gray-500 hover:bg-gray-100'}`}>
+                                <IconSettings /> <span>Globální</span>
+                            </button>
+                        </div>
+                        <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
+                            {activeTab === 'page' ? renderEditor() : renderGlobalSettings()}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>

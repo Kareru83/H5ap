@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="title">Rozřezávač obrázků na čtverce</title>
+    <!-- Tailwind CSS pro stylování UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- JSZip pro zabalení rozřezaných obrázků do jednoho ZIP souboru -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- FontAwesome pro ikony -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .checkerboard {
+            background-color: #1f2937;
+            background-image: 
+                linear-gradient(45deg, #374151 25%, transparent 25%, transparent 75%, #374151 75%, #374151), 
+                linear-gradient(45deg, #374151 25%, transparent 25%, transparent 75%, #374151 75%, #374151);
+            background-size: 20px 20px;
+            background-position: 0 0, 10px 10px;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-200 h-screen flex flex-col font-sans">
+
+    <!-- Horní lišta / Ovládání -->
+    <div class="bg-gray-800 border-b border-gray-700 p-4 shrink-0 shadow-lg z-10 flex flex-wrap items-center gap-6">
+        <h1 class="text-xl font-bold text-emerald-400" data-i18n="appTitle"><i class="fa-solid fa-scissors mr-2"></i> Image Slicer</h1>
+
+        <!-- Načtení obrázku -->
+        <div class="flex items-center gap-2">
+            <button onclick="document.getElementById('imageInput').click()" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded transition font-semibold" data-i18n="loadBtn">
+                <i class="fa-solid fa-upload mr-1"></i> Načíst
+            </button>
+            <input type="file" id="imageInput" class="hidden" accept="image/*" onchange="slicer.loadImage(event)">
+            <span id="fileName" class="text-gray-400 text-sm truncate max-w-[100px]" data-i18n="noImg">Žádný obr.</span>
+        </div>
+
+        <div class="h-8 w-px bg-gray-600"></div>
+
+        <!-- Nastavení mřížky -->
+        <div class="flex flex-wrap items-center gap-3">
+            <label class="flex items-center gap-2 text-sm">
+                <span data-i18n="xOffset">X Počátek:</span>
+                <input type="number" id="offsetX" value="0" step="1" onchange="slicer.updateGrid()" class="w-16 bg-gray-900 border border-gray-600 rounded px-2 py-1 outline-none focus:border-emerald-500">
+            </label>
+            <label class="flex items-center gap-2 text-sm">
+                <span data-i18n="yOffset">Y Počátek:</span>
+                <input type="number" id="offsetY" value="0" step="1" onchange="slicer.updateGrid()" class="w-16 bg-gray-900 border border-gray-600 rounded px-2 py-1 outline-none focus:border-emerald-500">
+            </label>
+            <div class="w-px h-6 bg-gray-700 mx-1"></div>
+            <label class="flex items-center gap-2 text-sm">
+                <span data-i18n="widthPx">Šířka (px):</span>
+                <input type="number" id="sliceWidth" value="100" min="10" step="1" onchange="slicer.updateGrid()" class="w-16 bg-gray-900 border border-gray-600 rounded px-2 py-1 outline-none focus:border-emerald-500">
+            </label>
+            <label class="flex items-center gap-2 text-sm">
+                <span data-i18n="heightPx">Výška (px):</span>
+                <input type="number" id="sliceHeight" value="100" min="10" step="1" onchange="slicer.updateGrid()" class="w-16 bg-gray-900 border border-gray-600 rounded px-2 py-1 outline-none focus:border-emerald-500">
+            </label>
+            <div class="w-px h-6 bg-gray-700 mx-1"></div>
+            <label class="flex items-center gap-2 text-sm" data-i18n-title="gapTitle" title="Šířka čáry ke smazání (v px)">
+                <span data-i18n="gapLabel">Mezera:</span>
+                <input type="number" id="gridGap" value="0" min="0" step="1" onchange="slicer.updateGrid()" class="w-16 bg-gray-900 border border-gray-600 rounded px-2 py-1 outline-none focus:border-amber-500">
+            </label>
+        </div>
+
+        <div class="h-8 w-px bg-gray-600 ml-2"></div>
+        
+        <!-- Režim Exportu -->
+        <label class="flex items-center gap-2 text-sm font-semibold text-purple-300">
+            <span data-i18n="sliceMode">Režim řezání:</span>
+            <select id="exportMode" onchange="slicer.updateGrid()" class="bg-gray-900 border border-gray-600 rounded px-2 py-1 outline-none focus:border-purple-500 text-white">
+                <option value="inner" data-i18n="modeInner">Pouze vnitřek (Bez vnější čáry)</option>
+                <option value="grid" data-i18n="modeGrid">S okrajem (1/2 čáry na stranách)</option>
+            </select>
+        </label>
+
+        <div class="flex-1 min-w-[1px]"></div>
+
+        <!-- Jazyk -->
+        <button onclick="slicer.toggleLanguage()" class="bg-gray-700 hover:bg-gray-600 text-white px-3 py-2 rounded transition font-semibold text-sm border border-gray-500 mr-2" title="Switch Language">
+            <i class="fa-solid fa-globe mr-1"></i> <span id="langLabel">EN</span>
+        </button>
+
+        <!-- Akce Export -->
+        <button id="sliceBtn" onclick="slicer.sliceAndDownload()" disabled class="bg-emerald-600 hover:bg-emerald-500 disabled:bg-gray-700 disabled:text-gray-500 text-white px-4 py-2 rounded transition font-semibold flex items-center gap-2 shadow-lg" data-i18n="sliceBtn">
+            <i class="fa-solid fa-file-zipper"></i> Rozřezat a stáhnout
+        </button>
+        <i id="loadingSpinner" class="fa-solid fa-circle-notch fa-spin hidden absolute right-8"></i>
+    </div>
+    
+    <!-- Spodní lišta / Nástroje -->
+    <div class="bg-gray-800 border-b border-gray-700 p-2 shrink-0 flex flex-wrap items-center gap-2 px-4 shadow-md z-10">
+        <span class="text-sm font-semibold text-gray-400 mr-2" data-i18n="toolsTitle">Nástroje:</span>
+        <button id="btnToolSelect" onclick="slicer.setTool('select')" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded transition font-semibold text-sm ring-2 ring-blue-400" data-i18n="toolSelect" data-i18n-title="toolSelectTitle" title="Vybrat a spojovat čtverce">
+            <i class="fa-solid fa-hand-pointer"></i> Výběr a Sloučení
+        </button>
+        <div class="w-px h-5 bg-gray-600 mx-1"></div>
+        <button id="btnToolMagnify" onclick="slicer.setTool('magnify')" class="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded transition font-semibold text-sm" data-i18n="toolMagnify" data-i18n-title="toolMagnifyTitle" title="Klikněte na vnitřní kříž pro detekci tloušťky a počátku">
+            <i class="fa-solid fa-magnifying-glass-plus"></i> Detektor vnitřního kříže
+        </button>
+        <button id="btnToolCalib4" onclick="slicer.setTool('calib4')" class="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded transition font-semibold text-sm" data-i18n="toolCalib4" data-i18n-title="toolCalib4Title" title="Změřit přesnou šířku a výšku ze 4 hran">
+            <i class="fa-solid fa-crosshairs text-amber-400"></i> 4-Bodová Kalibrace (Šířka/Výška)
+        </button>
+        
+        <!-- Jemné ladění celého gridu -->
+        <div class="w-px h-5 bg-gray-600 mx-1"></div>
+        <span class="text-sm font-semibold text-gray-400 mr-1" data-i18n="fineTune" data-i18n-title="fineTuneTitle" title="Jemné posouvání počátku X a Y o jeden pixel">Ladění (1px):</span>
+        <button onclick="slicer.shiftGrid(-1, 0)" class="bg-gray-700 hover:bg-gray-600 px-2.5 py-1.5 rounded text-white font-bold transition"><i class="fa-solid fa-caret-left"></i></button>
+        <button onclick="slicer.shiftGrid(1, 0)" class="bg-gray-700 hover:bg-gray-600 px-2.5 py-1.5 rounded text-white font-bold transition"><i class="fa-solid fa-caret-right"></i></button>
+        <button onclick="slicer.shiftGrid(0, -1)" class="bg-gray-700 hover:bg-gray-600 px-2.5 py-1.5 rounded text-white font-bold transition"><i class="fa-solid fa-caret-up"></i></button>
+        <button onclick="slicer.shiftGrid(0, 1)" class="bg-gray-700 hover:bg-gray-600 px-2.5 py-1.5 rounded text-white font-bold transition"><i class="fa-solid fa-caret-down"></i></button>
+
+        <div class="w-px h-5 bg-gray-600 mx-1"></div>
+        <button onclick="slicer.mergeSelected()" class="bg-purple-600 hover:bg-purple-500 text-white px-3 py-1.5 rounded transition font-semibold text-sm" data-i18n="mergeBtn" data-i18n-title="mergeBtnTitle" title="Spojí vybrané (modré) čtverce do jednoho modulu">
+            <i class="fa-solid fa-object-group"></i> Spojit výběr
+        </button>
+        <button onclick="slicer.clearMerges()" class="bg-red-600 hover:bg-red-500 text-white px-3 py-1.5 rounded transition font-semibold text-sm" data-i18n="clearBtn" data-i18n-title="clearBtnTitle" title="Zruší všechna spojení">
+            <i class="fa-solid fa-trash-can"></i> Smazat tvary
+        </button>
+    </div>
+
+    <!-- Hlavní plátno (Náhled) -->
+    <div class="flex-1 overflow-auto p-8 flex items-start justify-center bg-gray-950 relative">
+        <div class="relative shadow-2xl border border-gray-700 checkerboard" id="canvasContainer">
+            <img id="sourceImage" class="block max-w-none hidden" alt="Zdrojový obrázek">
+            <canvas id="gridCanvas" class="absolute top-0 left-0 pointer-events-none"></canvas>
+        </div>
+        
+        <div id="emptyState" class="absolute inset-0 flex flex-col items-center justify-center text-gray-500 pointer-events-none" data-i18n="emptyState">
+            <i class="fa-regular fa-image text-6xl mb-4 opacity-50"></i>
+            <p class="text-lg">Nahrajte obrázek pro rozřezání</p>
+        </div>
+
+        <div id="helpText" class="absolute bottom-4 left-4 bg-gray-900/80 p-3 rounded text-sm text-gray-300 hidden pointer-events-none border border-gray-700 shadow-xl">
+            <p data-i18n="help1"><i class="fa-solid fa-hand-pointer text-blue-400 w-4 text-center"></i> <b>Výběr:</b> Klikáním na mřížku vyberete čtverce a spojíte je.</p>
+            <p data-i18n="help2"><i class="fa-solid fa-object-group text-purple-400 w-4 text-center"></i> <b>Tvary:</b> Při spojování v režimu "Vnitřek" se vnitřní čáry zachovají!</p>
+            <p data-i18n="help3"><i class="fa-solid fa-crosshairs text-amber-400 w-4 text-center"></i> <b>4-Bodová:</b> Klikněte na 2 body pro šířku (svislé čáry) a 2 pro výšku (vodorovné).</p>
+        </div>
+    </div>
+
+    <!-- Modální okno pro 4-BODOVOU KALIBRACI -->
+    <div id="calib4Modal" class="hidden fixed inset-0 bg-black/95 z-50 flex items-center justify-center p-4">
+        <div class="bg-gray-800 p-6 rounded-lg shadow-2xl border border-gray-600 flex flex-col max-w-5xl w-full max-h-[95vh]">
+            <h3 class="text-xl font-bold mb-1 text-amber-400" data-i18n="calib4Title"><i class="fa-solid fa-crosshairs mr-2"></i> 4-Bodová Kalibrace (Přesná Šířka a Výška)</h3>
+            <p class="text-sm text-gray-400 mb-6" data-i18n="calib4Desc">První 2 body určují vzdálenost <b>svislých</b> rovnoběžek (ŠÍŘKU), další 2 body určují vzdálenost <b>vodorovných</b> (VÝŠKU).</p>
+            
+            <div class="grid grid-cols-2 gap-6 flex-1 overflow-auto">
+                <div class="flex flex-col items-center bg-gray-900 p-3 rounded border border-gray-700 relative">
+                    <h4 class="font-bold text-emerald-400 mb-2" data-i18n="c4p1">1. Bod Šířky (Levá svislá čára)</h4>
+                    <canvas id="c4-0" width="250" height="250" class="cursor-crosshair bg-black border border-gray-600" onclick="slicer.calib4QuadClick(event, 0)"></canvas>
+                </div>
+                <div class="flex flex-col items-center bg-gray-900 p-3 rounded border border-gray-700 relative">
+                    <h4 class="font-bold text-emerald-400 mb-2" data-i18n="c4p2">2. Bod Šířky (Pravá svislá čára)</h4>
+                    <canvas id="c4-1" width="250" height="250" class="cursor-crosshair bg-black border border-gray-600" onclick="slicer.calib4QuadClick(event, 1)"></canvas>
+                </div>
+                <div class="flex flex-col items-center bg-gray-900 p-3 rounded border border-gray-700 relative">
+                    <h4 class="font-bold text-emerald-400 mb-2" data-i18n="c4p3">3. Bod Výšky (Horní vodorovná)</h4>
+                    <canvas id="c4-2" width="250" height="250" class="cursor-crosshair bg-black border border-gray-600" onclick="slicer.calib4QuadClick(event, 2)"></canvas>
+                </div>
+                <div class="flex flex-col items-center bg-gray-900 p-3 rounded border border-gray-700 relative">
+                    <h4 class="font-bold text-emerald-400 mb-2" data-i18n="c4p4">4. Bod Výšky (Dolní vodorovná)</h4>
+                    <canvas id="c4-3" width="250" height="250" class="cursor-crosshair bg-black border border-gray-600" onclick="slicer.calib4QuadClick(event, 3)"></canvas>
+                </div>
+            </div>
+
+            <div class="flex justify-between mt-6 pt-4 border-t border-gray-700">
+                <button onclick="slicer.cancelCalib4()" class="bg-gray-700 hover:bg-gray-600 px-6 py-2 rounded text-white font-semibold transition" data-i18n="cancelCalib">Zrušit kalibraci</button>
+                <button onclick="slicer.applyCalib4()" class="bg-emerald-600 hover:bg-emerald-500 px-8 py-2 rounded text-white font-bold transition shadow-lg" data-i18n="applyCalib"><i class="fa-solid fa-check mr-2"></i> Nastavit přesnou šířku, výšku a dopočítat počátek</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modální okno pro Lupu (Detektor čáry a počátku) -->
+    <div id="magnifierModal" class="hidden fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-4">
+        <div class="bg-gray-800 p-6 rounded-lg shadow-2xl border border-gray-600 flex flex-col md:flex-row gap-6 max-w-4xl w-full">
+            <div class="flex-shrink-0 flex flex-col items-center">
+                <canvas id="magnifierCanvas" width="500" height="500" class="cursor-crosshair bg-black border border-gray-600 rounded"></canvas>
+                <p class="text-xs text-gray-400 mt-2" data-i18n="magDesc1">Zelená čára odpovídá vaší aktuálně nastavené síti.</p>
+            </div>
+            
+            <div class="flex-1 flex flex-col">
+                <h3 class="text-xl font-bold mb-2 text-emerald-400" data-i18n="magTitle"><i class="fa-solid fa-magnifying-glass-plus mr-2"></i> Detektor vnitřního kříže</h3>
+                <p class="text-sm text-gray-400 mb-4" data-i18n="magDesc2">Mřížka dole ukazuje vaši aktuální síť. Pomocí tlačítek ji dokonale vycentrujte.</p>
+                
+                <div class="bg-gray-900 border border-gray-700 rounded p-4 mb-4">
+                    <h4 class="font-semibold text-emerald-400 mb-3 text-sm uppercase tracking-wide" data-i18n="magFineTune">Jemné centrování sítě (1px)</h4>
+                    <div class="flex gap-2">
+                        <button onclick="slicer.shiftGrid(-1, 0)" class="flex-1 bg-gray-700 hover:bg-gray-500 py-2 rounded text-white font-bold transition shadow"><i class="fa-solid fa-caret-left mr-1"></i> X-1</button>
+                        <button onclick="slicer.shiftGrid(1, 0)" class="flex-1 bg-gray-700 hover:bg-gray-500 py-2 rounded text-white font-bold transition shadow">X+1 <i class="fa-solid fa-caret-right ml-1"></i></button>
+                        <button onclick="slicer.shiftGrid(0, -1)" class="flex-1 bg-gray-700 hover:bg-gray-500 py-2 rounded text-white font-bold transition shadow"><i class="fa-solid fa-caret-up mr-1"></i> Y-1</button>
+                        <button onclick="slicer.shiftGrid(0, 1)" class="flex-1 bg-gray-700 hover:bg-gray-500 py-2 rounded text-white font-bold transition shadow">Y+1 <i class="fa-solid fa-caret-down ml-1"></i></button>
+                    </div>
+                </div>
+                
+                <div class="flex flex-col gap-3 flex-1">
+                    <button onclick="slicer.applyMagCross()" class="bg-purple-600 hover:bg-purple-500 px-4 py-3 rounded text-white text-sm font-bold transition text-left flex items-center shadow-lg border border-purple-400" data-i18n="magBtnCross">
+                        <i class="fa-solid fa-compress w-6 text-lg"></i> To je první vnitřní křížení (Mezi A1, A2, B1, B2)
+                    </button>
+                    <p class="text-xs text-gray-500 italic mb-4 ml-1" data-i18n="magCrossDesc">Změří tloušťku jako "Mezeru" z vašeho výběru a <b>zpětně dopočítá a odskáče</b> "Počátek X/Y" z tohoto kříže až k úplně první buňce nahoře vlevo na okraji obrázku.</p>
+                    
+                    <hr class="border-gray-700 my-1">
+                    
+                    <button onclick="slicer.applyMagOffset()" class="bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded text-white text-sm font-semibold transition text-left flex items-center" data-i18n="magBtnOffset">
+                        <i class="fa-solid fa-arrow-right-to-bracket w-6 text-emerald-400"></i> Nastavit vybraný bod přímo jako Počátek (X, Y)
+                    </button>
+                    <button onclick="slicer.applyMagGap()" class="bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded text-white text-sm font-semibold transition text-left flex items-center" data-i18n="magBtnGap">
+                        <i class="fa-solid fa-arrows-left-right w-6 text-amber-400"></i> Nastavit pouze jako Mezeru
+                    </button>
+                </div>
+                
+                <div class="flex justify-end mt-4">
+                    <button onclick="slicer.closeMagnifier()" class="bg-gray-700 hover:bg-gray-500 px-6 py-2 rounded text-white font-semibold transition" data-i18n="closeMag">Zavřít ladění</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Skrytý Canvas pro samotné řezání -->
+    <canvas id="slicingCanvas" class="hidden"></canvas>
+
+    <script>
+        const translations = {
+            cs: {
+                title: "Rozřezávač obrázků na čtverce",
+                appTitle: '<i class="fa-solid fa-scissors mr-2"></i> Image Slicer',
+                loadBtn: '<i class="fa-solid fa-upload mr-1"></i> Načíst',
+                noImg: "Žádný obr.",
+                xOffset: "X Počátek:",
+                yOffset: "Y Počátek:",
+                widthPx: "Šířka (px):",
+                heightPx: "Výška (px):",
+                gapLabel: "Mezera:",
+                gapTitle: "Šířka čáry ke smazání (v px)",
+                sliceMode: "Režim řezání:",
+                modeInner: "Pouze vnitřek (Bez vnější čáry)",
+                modeGrid: "S okrajem (1/2 čáry na stranách)",
+                sliceBtn: '<i class="fa-solid fa-file-zipper"></i> Rozřezat a stáhnout',
+                toolsTitle: "Nástroje:",
+                toolSelect: '<i class="fa-solid fa-hand-pointer"></i> Výběr a Sloučení',
+                toolSelectTitle: "Vybrat a spojovat čtverce",
+                toolMagnify: '<i class="fa-solid fa-magnifying-glass-plus"></i> Detektor vnitřního kříže',
+                toolMagnifyTitle: "Klikněte na vnitřní kříž pro detekci tloušťky a počátku",
+                toolCalib4: '<i class="fa-solid fa-crosshairs text-amber-400"></i> 4-Bodová Kalibrace (Šířka/Výška)',
+                toolCalib4Title: "Změřit přesnou šířku a výšku ze 4 hran",
+                fineTune: "Ladění (1px):",
+                fineTuneTitle: "Jemné posouvání počátku X a Y o jeden pixel",
+                mergeBtn: '<i class="fa-solid fa-object-group"></i> Spojit výběr',
+                mergeBtnTitle: "Spojí vybrané (modré) čtverce do jednoho modulu",
+                clearBtn: '<i class="fa-solid fa-trash-can"></i> Smazat tvary',
+                clearBtnTitle: "Zruší všechna spojení",
+                emptyState: '<i class="fa-regular fa-image text-6xl mb-4 opacity-50"></i><p class="text-lg">Nahrajte obrázek pro rozřezání</p>',
+                help1: '<i class="fa-solid fa-hand-pointer text-blue-400 w-4 text-center"></i> <b>Výběr:</b> Klikáním na mřížku vyberete čtverce a spojíte je.',
+                help2: '<i class="fa-solid fa-object-group text-purple-400 w-4 text-center"></i> <b>Tvary:</b> Při spojování v režimu "Vnitřek" se vnitřní čáry zachovají!',
+                help3: '<i class="fa-solid fa-crosshairs text-amber-400 w-4 text-center"></i> <b>4-Bodová:</b> Klikněte na 2 body pro šířku (svislé čáry) a 2 pro výšku (vodorovné).',
+                calib4Title: '<i class="fa-solid fa-crosshairs mr-2"></i> 4-Bodová Kalibrace (Přesná Šířka a Výška)',
+                calib4Desc: 'První 2 body určují vzdálenost <b>svislých</b> rovnoběžek (ŠÍŘKU), další 2 body určují vzdálenost <b>vodorovných</b> (VÝŠKU).',
+                c4p1: "1. Bod Šířky (Levá svislá čára)",
+                c4p2: "2. Bod Šířky (Pravá svislá čára)",
+                c4p3: "3. Bod Výšky (Horní vodorovná)",
+                c4p4: "4. Bod Výšky (Dolní vodorovná)",
+                cancelCalib: "Zrušit kalibraci",
+                applyCalib: '<i class="fa-solid fa-check mr-2"></i> Nastavit přesnou šířku, výšku a dopočítat počátek',
+                magTitle: '<i class="fa-solid fa-magnifying-glass-plus mr-2"></i> Detektor vnitřního kříže',
+                magDesc1: "Zelená čára odpovídá vaší aktuálně nastavené síti.",
+                magDesc2: "Mřížka dole ukazuje vaši aktuální síť. Pomocí tlačítek ji dokonale vycentrujte.",
+                magFineTune: "Jemné centrování sítě (1px)",
+                magBtnCross: '<i class="fa-solid fa-compress w-6 text-lg"></i> To je první vnitřní křížení (Mezi A1, A2, B1, B2)',
+                magCrossDesc: 'Změří tloušťku jako "Mezeru" z vašeho výběru a <b>zpětně dopočítá a odskáče</b> "Počátek X/Y" z tohoto kříže až k úplně první buňce nahoře vlevo na okraji obrázku.',
+                magBtnOffset: '<i class="fa-solid fa-arrow-right-to-bracket w-6 text-emerald-400"></i> Nastavit vybraný bod přímo jako Počátek (X, Y)',
+                magBtnGap: '<i class="fa-solid fa-arrows-left-right w-6 text-amber-400"></i> Nastavit pouze jako Mezeru',
+                closeMag: "Zavřít ladění",
+                alertError: "Došlo k chybě při generování výřezů.",
+                alertInput: "Chyba: Prosím, nejdříve nastavte a změřte platnou Šířku a Výšku buňky!"
+            },
+            en: {
+                title: "Image Slicer to Squares",
+                appTitle: '<i class="fa-solid fa-scissors mr-2"></i> Image Slicer',
+                loadBtn: '<i class="fa-solid fa-upload mr-1"></i> Load',
+                noImg: "No img.",
+                xOffset: "X Offset:",
+                yOffset: "Y Offset:",
+                widthPx: "Width (px):",
+                heightPx: "Height (px):",
+                gapLabel: "Gap:",
+                gapTitle: "Width of line to delete (in px)",
+                sliceMode: "Slice Mode:",
+                modeInner: "Inner only (No outer lines)",
+                modeGrid: "With margin (1/2 line on sides)",
+                sliceBtn: '<i class="fa-solid fa-file-zipper"></i> Slice and Download',
+                toolsTitle: "Tools:",
+                toolSelect: '<i class="fa-solid fa-hand-pointer"></i> Select & Merge',
+                toolSelectTitle: "Select and merge squares",
+                toolMagnify: '<i class="fa-solid fa-magnifying-glass-plus"></i> Inner Cross Detector',
+                toolMagnifyTitle: "Click on inner cross to detect thickness and offset",
+                toolCalib4: '<i class="fa-solid fa-crosshairs text-amber-400"></i> 4-Point Calibration (Width/Height)',
+                toolCalib4Title: "Measure exact width and height from 4 edges",
+                fineTune: "Fine-tune (1px):",
+                fineTuneTitle: "Fine shift of origin X and Y by one pixel",
+                mergeBtn: '<i class="fa-solid fa-object-group"></i> Merge Selected',
+                mergeBtnTitle: "Merges selected (blue) squares into one module",
+                clearBtn: '<i class="fa-solid fa-trash-can"></i> Delete Shapes',
+                clearBtnTitle: "Cancels all merges",
+                emptyState: '<i class="fa-regular fa-image text-6xl mb-4 opacity-50"></i><p class="text-lg">Upload an image to slice</p>',
+                help1: '<i class="fa-solid fa-hand-pointer text-blue-400 w-4 text-center"></i> <b>Selection:</b> Click on the grid to select and merge squares.',
+                help2: '<i class="fa-solid fa-object-group text-purple-400 w-4 text-center"></i> <b>Shapes:</b> When merging in "Inner" mode, inner lines are preserved!',
+                help3: '<i class="fa-solid fa-crosshairs text-amber-400 w-4 text-center"></i> <b>4-Point:</b> Click 2 points for width (vertical lines) and 2 for height (horizontal).',
+                calib4Title: '<i class="fa-solid fa-crosshairs mr-2"></i> 4-Point Calibration (Exact Width & Height)',
+                calib4Desc: 'The first 2 points determine the distance of <b>vertical</b> parallels (WIDTH), the next 2 points determine <b>horizontal</b> parallels (HEIGHT).',
+                c4p1: "1. Width Point (Left vertical line)",
+                c4p2: "2. Width Point (Right vertical line)",
+                c4p3: "3. Height Point (Top horizontal)",
+                c4p4: "4. Height Point (Bottom horizontal)",
+                cancelCalib: "Cancel calibration",
+                applyCalib: '<i class="fa-solid fa-check mr-2"></i> Set exact width, height and calc offset',
+                magTitle: '<i class="fa-solid fa-magnifying-glass-plus mr-2"></i> Inner Cross Detector',
+                magDesc1: "The green line corresponds to your currently set grid.",
+                magDesc2: "The grid below shows your current setup. Use the buttons to perfectly center it.",
+                magFineTune: "Fine grid centering (1px)",
+                magBtnCross: '<i class="fa-solid fa-compress w-6 text-lg"></i> First inner crossing (Between A1, A2, B1, B2)',
+                magCrossDesc: 'Measures the thickness as "Gap" from your selection and <b>back-calculates and jumps</b> "Offset X/Y" from this cross to the very first cell at the top left edge of the image.',
+                magBtnOffset: '<i class="fa-solid fa-arrow-right-to-bracket w-6 text-emerald-400"></i> Set selected point directly as Offset (X, Y)',
+                magBtnGap: '<i class="fa-solid fa-arrows-left-right w-6 text-amber-400"></i> Set only as Gap',
+                closeMag: "Close tuning",
+                alertError: "An error occurred while generating slices.",
+                alertInput: "Error: Please set and measure valid Width and Height first!"
+            }
+        };
+
+        const slicer = {
+            imageElement: null,
+            gridCanvas: null,
+            gridCtx: null,
+            isLoaded: false,
+            originalFileName: "mapa",
+            
+            lang: 'cs',
+            
+            activeTool: 'select', 
+            
+            calib4Points: [],
+            calib4Refined: [],
+            calib4Zoom: 10,
+            calib4SourceSize: 25,
+
+            selectedCells: new Set(),
+            mergedGroups: [],
+
+            magSourceSize: 25,
+            magZoom: 20, 
+            magBaseX: 0,
+            magBaseY: 0,
+            magStartX: 0,
+            magStartY: 0,
+            magCurrX: 0,
+            magCurrY: 0,
+            magDragging: false,
+
+            init() {
+                this.imageElement = document.getElementById('sourceImage');
+                this.gridCanvas = document.getElementById('gridCanvas');
+                this.gridCtx = this.gridCanvas.getContext('2d');
+                
+                this.gridCanvas.style.pointerEvents = 'auto'; 
+                this.gridCanvas.style.cursor = 'pointer';
+                this.gridCanvas.addEventListener('click', (e) => this.handleCanvasClick(e));
+
+                const magCanvas = document.getElementById('magnifierCanvas');
+                magCanvas.addEventListener('mousedown', (e) => this.magMouseDown(e));
+                magCanvas.addEventListener('mousemove', (e) => this.magMouseMove(e));
+                magCanvas.addEventListener('mouseup', (e) => this.magMouseUp(e));
+                magCanvas.addEventListener('mouseleave', (e) => this.magMouseUp(e));
+                
+                this.updateLanguage();
+            },
+
+            toggleLanguage() {
+                this.lang = this.lang === 'cs' ? 'en' : 'cs';
+                this.updateLanguage();
+            },
+
+            updateLanguage() {
+                const dict = translations[this.lang];
+                document.querySelectorAll('[data-i18n]').forEach(el => {
+                    const key = el.getAttribute('data-i18n');
+                    if (dict[key]) {
+                        el.innerHTML = dict[key];
+                    }
+                });
+                
+                document.querySelectorAll('[data-i18n-title]').forEach(el => {
+                    const key = el.getAttribute('data-i18n-title');
+                    if (dict[key]) {
+                        el.title = dict[key];
+                    }
+                });
+                
+                if (!this.isLoaded) {
+                    document.getElementById('fileName').innerText = dict.noImg;
+                } else {
+                    document.getElementById('fileName').innerText = this.originalFileName;
+                }
+
+                document.title = dict.title;
+                document.getElementById('langLabel').innerText = this.lang === 'cs' ? 'EN' : 'CZ';
+            },
+
+            loadImage(event) {
+                const file = event.target.files[0];
+                if (!file) return;
+
+                this.originalFileName = file.name.replace(/\.[^/.]+$/, "");
+                document.getElementById('fileName').innerText = file.name;
+
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    this.imageElement.onload = () => {
+                        this.isLoaded = true;
+                        this.imageElement.classList.remove('hidden');
+                        document.getElementById('emptyState').classList.add('hidden');
+                        document.getElementById('helpText').classList.remove('hidden');
+                        document.getElementById('sliceBtn').disabled = false;
+                        
+                        this.selectedCells.clear();
+                        this.mergedGroups = [];
+                        this.calib4Points = [];
+                        this.updateGrid();
+                    };
+                    this.imageElement.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            },
+
+            setTool(tool) {
+                this.activeTool = tool;
+                this.calib4Points = []; 
+                
+                ['Select', 'Magnify', 'Calib4'].forEach(t => {
+                    const btn = document.getElementById(`btnTool${t}`);
+                    if(btn) {
+                        btn.classList.remove('bg-blue-600', 'hover:bg-blue-500', 'ring-2', 'ring-blue-400');
+                        btn.classList.add('bg-gray-700', 'hover:bg-gray-600');
+                    }
+                });
+                
+                const activeBtn = document.getElementById(`btnTool${tool.charAt(0).toUpperCase() + tool.slice(1)}`);
+                if(activeBtn) {
+                    activeBtn.classList.remove('bg-gray-700', 'hover:bg-gray-600');
+                    activeBtn.classList.add('bg-blue-600', 'hover:bg-blue-500', 'ring-2', 'ring-blue-400');
+                }
+
+                if (tool === 'select') this.gridCanvas.style.cursor = 'pointer';
+                if (tool === 'magnify') this.gridCanvas.style.cursor = 'zoom-in';
+                if (tool === 'calib4') this.gridCanvas.style.cursor = 'crosshair';
+                
+                this.updateGrid();
+            },
+
+            shiftGrid(dx, dy) {
+                const elX = document.getElementById('offsetX');
+                const elY = document.getElementById('offsetY');
+                elX.value = parseInt(elX.value || 0) + dx;
+                elY.value = parseInt(elY.value || 0) + dy;
+                this.updateGrid();
+                
+                if (!document.getElementById('magnifierModal').classList.contains('hidden')) {
+                    this.drawMagnifier();
+                }
+            },
+
+            // ==========================================
+            // 4-BODOVÁ KALIBRACE (4 LUPY)
+            // ==========================================
+
+            openCalib4Modal() {
+                this.calib4Refined = this.calib4Points.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+                for (let i = 0; i < 4; i++) this.drawCalib4Quad(i);
+                document.getElementById('calib4Modal').classList.remove('hidden');
+            },
+
+            drawCalib4Quad(index) {
+                const pt = this.calib4Points[index];
+                const ref = this.calib4Refined[index];
+                const canvas = document.getElementById(`c4-${index}`);
+                const ctx = canvas.getContext('2d');
+                const offsetCenter = Math.floor(this.calib4SourceSize / 2);
+                
+                const srcStartX = Math.round(pt.x) - offsetCenter;
+                const srcStartY = Math.round(pt.y) - offsetCenter;
+                
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.imageSmoothingEnabled = false; 
+                
+                ctx.drawImage(
+                    this.imageElement,
+                    srcStartX, srcStartY, this.calib4SourceSize, this.calib4SourceSize,
+                    0, 0, canvas.width, canvas.height
+                );
+
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                for (let i = 0; i <= canvas.width; i += this.calib4Zoom) {
+                    ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height);
+                    ctx.moveTo(0, i); ctx.lineTo(canvas.width, i);
+                }
+                ctx.stroke();
+
+                ctx.strokeStyle = 'rgba(59, 130, 246, 0.8)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(0, canvas.height / 2); ctx.lineTo(canvas.width, canvas.height / 2);
+                ctx.moveTo(canvas.width / 2, 0); ctx.lineTo(canvas.width / 2, canvas.height);
+                ctx.stroke();
+
+                const localX = ref.x - srcStartX;
+                const localY = ref.y - srcStartY;
+
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.5)'; 
+                ctx.strokeStyle = 'rgba(239, 68, 68, 1)';
+                ctx.lineWidth = 2;
+                
+                ctx.fillRect(localX * this.calib4Zoom, localY * this.calib4Zoom, this.calib4Zoom, this.calib4Zoom);
+                ctx.strokeRect(localX * this.calib4Zoom, localY * this.calib4Zoom, this.calib4Zoom, this.calib4Zoom);
+            },
+
+            calib4QuadClick(e, index) {
+                const canvas = document.getElementById(`c4-${index}`);
+                const rect = canvas.getBoundingClientRect();
+                const cx = e.clientX - rect.left;
+                const cy = e.clientY - rect.top;
+                
+                let px = Math.floor(cx / this.calib4Zoom);
+                let py = Math.floor(cy / this.calib4Zoom);
+                
+                px = Math.max(0, Math.min(px, this.calib4SourceSize - 1));
+                py = Math.max(0, Math.min(py, this.calib4SourceSize - 1));
+                
+                const pt = this.calib4Points[index];
+                const offsetCenter = Math.floor(this.calib4SourceSize / 2);
+                
+                const absX = Math.round(pt.x) - offsetCenter + px;
+                const absY = Math.round(pt.y) - offsetCenter + py;
+                
+                this.calib4Refined[index] = { x: absX, y: absY };
+                this.drawCalib4Quad(index); 
+            },
+
+            cancelCalib4() {
+                this.calib4Points = [];
+                document.getElementById('calib4Modal').classList.add('hidden');
+                this.updateGrid();
+            },
+
+            applyCalib4() {
+                const p1 = this.calib4Refined[0]; 
+                const p2 = this.calib4Refined[1]; 
+                const p3 = this.calib4Refined[2]; 
+                const p4 = this.calib4Refined[3]; 
+
+                const finalW = Math.abs(p2.x - p1.x);
+                document.getElementById('sliceWidth').value = finalW;
+
+                const finalH = Math.abs(p4.y - p3.y);
+                document.getElementById('sliceHeight').value = finalH;
+
+                let ox = Math.min(p1.x, p2.x);
+                let oy = Math.min(p3.y, p4.y);
+                
+                const gap = parseInt(document.getElementById('gridGap').value) || 0;
+                const stepX = finalW + gap;
+                const stepY = finalH + gap;
+
+                if (stepX > 0) {
+                    while (ox >= stepX) ox -= stepX;
+                    while (ox < 0) ox += stepX; 
+                }
+                if (stepY > 0) {
+                    while (oy >= stepY) oy -= stepY;
+                    while (oy < 0) oy += stepY;
+                }
+
+                document.getElementById('offsetX').value = ox;
+                document.getElementById('offsetY').value = oy;
+
+                this.setTool('select');
+                document.getElementById('calib4Modal').classList.add('hidden');
+                this.calib4Points = [];
+                this.updateGrid();
+            },
+
+            // ==========================================
+            // DETEKTOR ČÁRY LOGIKA (LUPA S ZELENOU SÍTÍ)
+            // ==========================================
+
+            openMagnifier(x, y) {
+                const modal = document.getElementById('magnifierModal');
+                
+                this.magBaseX = Math.round(x) - Math.floor(this.magSourceSize / 2);
+                this.magBaseY = Math.round(y) - Math.floor(this.magSourceSize / 2);
+                
+                const centerOffset = Math.floor(this.magSourceSize / 2);
+                this.magStartX = centerOffset;
+                this.magStartY = centerOffset;
+                this.magCurrX = centerOffset;
+                this.magCurrY = centerOffset;
+                
+                this.drawMagnifier();
+                modal.classList.remove('hidden');
+            },
+
+            getMagCoords(e) {
+                const canvas = document.getElementById('magnifierCanvas');
+                const rect = canvas.getBoundingClientRect();
+                const scaleX = canvas.width / rect.width;
+                const scaleY = canvas.height / rect.height;
+                
+                const cx = (e.clientX - rect.left) * scaleX;
+                const cy = (e.clientY - rect.top) * scaleY;
+                
+                let px = Math.floor(cx / this.magZoom);
+                let py = Math.floor(cy / this.magZoom);
+                
+                px = Math.max(0, Math.min(px, this.magSourceSize - 1));
+                py = Math.max(0, Math.min(py, this.magSourceSize - 1));
+                
+                return {px, py};
+            },
+
+            magMouseDown(e) {
+                const coords = this.getMagCoords(e);
+                this.magStartX = coords.px;
+                this.magStartY = coords.py;
+                this.magCurrX = coords.px;
+                this.magCurrY = coords.py;
+                this.magDragging = true;
+                this.drawMagnifier();
+            },
+
+            magMouseMove(e) {
+                if (!this.magDragging) return;
+                const coords = this.getMagCoords(e);
+                this.magCurrX = coords.px;
+                this.magCurrY = coords.py;
+                this.drawMagnifier();
+            },
+
+            magMouseUp(e) {
+                this.magDragging = false;
+            },
+
+            getMagSelection() {
+                const x = Math.min(this.magStartX, this.magCurrX);
+                const y = Math.min(this.magStartY, this.magCurrY);
+                const w = Math.abs(this.magStartX - this.magCurrX) + 1;
+                const h = Math.abs(this.magStartY - this.magCurrY) + 1;
+                
+                return {
+                    localX: x, localY: y,
+                    absX: this.magBaseX + x,
+                    absY: this.magBaseY + y,
+                    w: w, h: h
+                };
+            },
+
+            drawMagnifier() {
+                const canvas = document.getElementById('magnifierCanvas');
+                const ctx = canvas.getContext('2d');
+                
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.imageSmoothingEnabled = false; 
+                
+                ctx.drawImage(
+                    this.imageElement,
+                    this.magBaseX, this.magBaseY, this.magSourceSize, this.magSourceSize,
+                    0, 0, canvas.width, canvas.height
+                );
+                
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                for (let i = 0; i <= canvas.width; i += this.magZoom) {
+                    ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height);
+                    ctx.moveTo(0, i); ctx.lineTo(canvas.width, i);
+                }
+                ctx.stroke();
+
+                const offsetX = parseInt(document.getElementById('offsetX').value) || 0;
+                const offsetY = parseInt(document.getElementById('offsetY').value) || 0;
+                const sliceWidth = parseInt(document.getElementById('sliceWidth').value) || 100;
+                const sliceHeight = parseInt(document.getElementById('sliceHeight').value) || 100;
+                const gap = parseInt(document.getElementById('gridGap').value) || 0;
+                const mode = document.getElementById('exportMode').value;
+
+                ctx.strokeStyle = 'rgba(57, 255, 20, 0.9)'; 
+                ctx.lineWidth = 2; 
+                
+                const startCol = Math.floor((this.magBaseX - offsetX) / (sliceWidth + gap)) - 1;
+                const endCol = Math.ceil((this.magBaseX + this.magSourceSize - offsetX) / (sliceWidth + gap)) + 1;
+                const startRow = Math.floor((this.magBaseY - offsetY) / (sliceHeight + gap)) - 1;
+                const endRow = Math.ceil((this.magBaseY + this.magSourceSize - offsetY) / (sliceHeight + gap)) + 1;
+
+                ctx.beginPath();
+                for (let r = startRow; r <= endRow; r++) {
+                    for (let c = startCol; c <= endCol; c++) {
+                        let cx, cy, cw, ch;
+                        if (mode === 'grid') {
+                            cx = offsetX + c * (sliceWidth + gap) - gap/2;
+                            cy = offsetY + r * (sliceHeight + gap) - gap/2;
+                            cw = sliceWidth + gap;
+                            ch = sliceHeight + gap;
+                        } else {
+                            cx = offsetX + c * (sliceWidth + gap);
+                            cy = offsetY + r * (sliceHeight + gap);
+                            cw = sliceWidth;
+                            ch = sliceHeight;
+                        }
+
+                        const drawX = (cx - this.magBaseX) * this.magZoom;
+                        const drawY = (cy - this.magBaseY) * this.magZoom;
+                        const drawW = cw * this.magZoom;
+                        const drawH = ch * this.magZoom;
+
+                        ctx.rect(drawX, drawY, drawW, drawH);
+                    }
+                }
+                ctx.stroke();
+
+                const sel = this.getMagSelection();
+                if (this.magDragging || sel.w > 1 || sel.h > 1) {
+                    ctx.fillStyle = 'rgba(239, 68, 68, 0.4)';
+                    ctx.strokeStyle = 'rgba(239, 68, 68, 0.9)';
+                    ctx.lineWidth = 2;
+                    
+                    ctx.fillRect(sel.localX * this.magZoom, sel.localY * this.magZoom, sel.w * this.magZoom, sel.h * this.magZoom);
+                    ctx.strokeRect(sel.localX * this.magZoom, sel.localY * this.magZoom, sel.w * this.magZoom, sel.h * this.magZoom);
+                }
+            },
+
+            applyMagOffset() {
+                const sel = this.getMagSelection();
+                document.getElementById('offsetX').value = sel.absX;
+                document.getElementById('offsetY').value = sel.absY;
+                this.updateGrid();
+                this.drawMagnifier();
+            },
+
+            applyMagGap() {
+                const sel = this.getMagSelection();
+                const gap = Math.max(sel.w, sel.h);
+                document.getElementById('gridGap').value = gap;
+                this.updateGrid();
+                this.drawMagnifier();
+            },
+
+            applyMagCross() {
+                const sel = this.getMagSelection();
+                
+                let gap = parseInt(document.getElementById('gridGap').value) || 0;
+                if (sel.w > 1 || sel.h > 1) {
+                    gap = Math.max(sel.w, sel.h);
+                }
+                
+                const sliceWidth = parseInt(document.getElementById('sliceWidth').value) || 0;
+                const sliceHeight = parseInt(document.getElementById('sliceHeight').value) || 0;
+                
+                if (sliceWidth <= 0 || sliceHeight <= 0) {
+                    alert(translations[this.lang].alertInput);
+                    return;
+                }
+                
+                let ox = sel.absX - sliceWidth;
+                let oy = sel.absY - sliceHeight;
+                
+                const stepX = sliceWidth + gap;
+                const stepY = sliceHeight + gap;
+                
+                if (stepX > 0) {
+                    while (ox >= stepX) ox -= stepX;
+                    while (ox < 0) ox += stepX; 
+                }
+                if (stepY > 0) {
+                    while (oy >= stepY) oy -= stepY;
+                    while (oy < 0) oy += stepY;
+                }
+                
+                document.getElementById('offsetX').value = ox;
+                document.getElementById('offsetY').value = oy;
+                document.getElementById('gridGap').value = gap;
+                
+                this.updateGrid();
+                this.drawMagnifier(); 
+            },
+
+            closeMagnifier() {
+                document.getElementById('magnifierModal').classList.add('hidden');
+            },
+
+            // --- HLAVNÍ PLÁTNO KLIKY ---
+
+            handleCanvasClick(e) {
+                if (!this.isLoaded) return;
+                
+                const rect = this.gridCanvas.getBoundingClientRect();
+                const scaleX = this.gridCanvas.width / rect.width;
+                const scaleY = this.gridCanvas.height / rect.height;
+                
+                const x = (e.clientX - rect.left) * scaleX;
+                const y = (e.clientY - rect.top) * scaleY;
+
+                if (this.activeTool === 'calib4') {
+                    this.calib4Points.push({ x, y });
+                    if (this.calib4Points.length === 4) this.openCalib4Modal();
+                    else this.updateGrid(); 
+                    return;
+                }
+
+                if (this.activeTool === 'magnify') {
+                    this.openMagnifier(x, y);
+                    this.setTool('select');
+                    return;
+                }
+                
+                const sliceWidth = parseInt(document.getElementById('sliceWidth').value);
+                const sliceHeight = parseInt(document.getElementById('sliceHeight').value);
+                const offsetX = parseInt(document.getElementById('offsetX').value);
+                const offsetY = parseInt(document.getElementById('offsetY').value);
+                const gap = parseInt(document.getElementById('gridGap').value);
+                
+                const col = Math.floor((x - offsetX) / (sliceWidth + gap));
+                const row = Math.floor((y - offsetY) / (sliceHeight + gap));
+                
+                const cellLocalX = (x - offsetX) % (sliceWidth + gap);
+                const cellLocalY = (y - offsetY) % (sliceHeight + gap);
+                if (cellLocalX > sliceWidth || cellLocalY > sliceHeight) return;
+
+                const imgWidth = this.imageElement.naturalWidth;
+                const imgHeight = this.imageElement.naturalHeight;
+                if (offsetX + col * (sliceWidth + gap) >= imgWidth || 
+                    offsetY + row * (sliceHeight + gap) >= imgHeight) {
+                    return; 
+                }
+
+                const cellKey = `${col},${row}`;
+                const existingGroupIndex = this.mergedGroups.findIndex(g => g.has(cellKey));
+                
+                if (existingGroupIndex !== -1) {
+                    this.mergedGroups.splice(existingGroupIndex, 1);
+                } else {
+                    if (this.selectedCells.has(cellKey)) this.selectedCells.delete(cellKey);
+                    else this.selectedCells.add(cellKey);
+                }
+                this.updateGrid();
+            },
+
+            mergeSelected() {
+                if (this.selectedCells.size === 0) return;
+                this.mergedGroups.push(new Set(this.selectedCells));
+                this.selectedCells.clear();
+                this.updateGrid();
+            },
+
+            clearMerges() {
+                this.mergedGroups = [];
+                this.selectedCells.clear();
+                this.updateGrid();
+            },
+
+            updateGrid() {
+                if (!this.isLoaded) return;
+
+                const sliceWidth = parseInt(document.getElementById('sliceWidth').value);
+                const sliceHeight = parseInt(document.getElementById('sliceHeight').value);
+                const offsetX = parseInt(document.getElementById('offsetX').value);
+                const offsetY = parseInt(document.getElementById('offsetY').value);
+                const gap = parseInt(document.getElementById('gridGap').value);
+                const mode = document.getElementById('exportMode').value;
+
+                if (sliceWidth <= 0 || sliceHeight <= 0) return;
+
+                const imgWidth = this.imageElement.naturalWidth;
+                const imgHeight = this.imageElement.naturalHeight;
+
+                this.gridCanvas.width = imgWidth;
+                this.gridCanvas.height = imgHeight;
+                
+                document.getElementById('canvasContainer').style.width = imgWidth + 'px';
+                document.getElementById('canvasContainer').style.height = imgHeight + 'px';
+
+                this.gridCtx.clearRect(0, 0, imgWidth, imgHeight);
+
+                const cols = Math.ceil((imgWidth - offsetX) / (sliceWidth + gap)) + 1;
+                const rows = Math.ceil((imgHeight - offsetY) / (sliceHeight + gap)) + 1;
+
+                this.gridCtx.strokeStyle = 'rgba(57, 255, 20, 0.9)'; 
+                this.gridCtx.lineWidth = 1.5;
+
+                for (let r = -1; r < rows; r++) {
+                    for (let c = -1; c < cols; c++) {
+                        let cx, cy, cw, ch;
+                        if (mode === 'grid') {
+                            cx = offsetX + c * (sliceWidth + gap) - gap/2;
+                            cy = offsetY + r * (sliceHeight + gap) - gap/2;
+                            cw = sliceWidth + gap;
+                            ch = sliceHeight + gap;
+                        } else {
+                            cx = offsetX + c * (sliceWidth + gap);
+                            cy = offsetY + r * (sliceHeight + gap);
+                            cw = sliceWidth;
+                            ch = sliceHeight;
+                        }
+
+                        if (cx + cw > 0 && cy + ch > 0 && cx < imgWidth && cy < imgHeight) {
+                            this.gridCtx.strokeRect(cx, cy, cw, ch);
+                        }
+                    }
+                }
+
+                this.gridCtx.fillStyle = 'rgba(59, 130, 246, 0.5)';
+                this.gridCtx.strokeStyle = 'rgba(59, 130, 246, 0.9)';
+                this.gridCtx.lineWidth = 2;
+                
+                this.selectedCells.forEach(key => {
+                    const [c, r] = key.split(',').map(Number);
+                    let cx, cy, cw, ch;
+                    if (mode === 'grid') {
+                        cx = offsetX + c * (sliceWidth + gap) - gap/2;
+                        cy = offsetY + r * (sliceHeight + gap) - gap/2;
+                        cw = sliceWidth + gap; ch = sliceHeight + gap;
+                    } else {
+                        cx = offsetX + c * (sliceWidth + gap);
+                        cy = offsetY + r * (sliceHeight + gap);
+                        cw = sliceWidth; ch = sliceHeight;
+                    }
+                    this.gridCtx.fillRect(cx, cy, cw, ch);
+                    this.gridCtx.strokeRect(cx, cy, cw, ch);
+                });
+
+                this.gridCtx.lineWidth = 3;
+                this.mergedGroups.forEach((group, index) => {
+                    const colors = ['#a855f7', '#ec4899', '#f59e0b', '#06b6d4'];
+                    const grpColor = colors[index % colors.length];
+                    this.gridCtx.strokeStyle = grpColor;
+
+                    group.forEach(key => {
+                        const [c, r] = key.split(',').map(Number);
+                        
+                        if (mode === 'grid') {
+                            const cx = offsetX + c * (sliceWidth + gap) - gap/2;
+                            const cy = offsetY + r * (sliceHeight + gap) - gap/2;
+                            const cw = sliceWidth + gap; const ch = sliceHeight + gap;
+                            
+                            this.gridCtx.fillStyle = grpColor + '40';
+                            this.gridCtx.fillRect(cx, cy, cw, ch);
+                            
+                            this.gridCtx.beginPath();
+                            if (!group.has(`${c},${r-1}`)) { this.gridCtx.moveTo(cx, cy); this.gridCtx.lineTo(cx + cw, cy); }
+                            if (!group.has(`${c},${r+1}`)) { this.gridCtx.moveTo(cx, cy + ch); this.gridCtx.lineTo(cx + cw, cy + ch); }
+                            if (!group.has(`${c-1},${r}`)) { this.gridCtx.moveTo(cx, cy); this.gridCtx.lineTo(cx, cy + ch); }
+                            if (!group.has(`${c+1},${r}`)) { this.gridCtx.moveTo(cx + cw, cy); this.gridCtx.lineTo(cx + cw, cy + ch); }
+                            this.gridCtx.stroke();
+                        } else {
+                            const cx = offsetX + c * (sliceWidth + gap);
+                            const cy = offsetY + r * (sliceHeight + gap);
+                            
+                            this.gridCtx.fillStyle = grpColor + '40';
+                            this.gridCtx.fillRect(cx, cy, sliceWidth, sliceHeight);
+                            
+                            if (group.has(`${c+1},${r}`)) this.gridCtx.fillRect(cx + sliceWidth, cy, gap, sliceHeight);
+                            if (group.has(`${c},${r+1}`)) this.gridCtx.fillRect(cx, cy + sliceHeight, sliceWidth, gap);
+                            if (group.has(`${c+1},${r}`) && group.has(`${c},${r+1}`) && group.has(`${c+1},${r+1}`)) {
+                                this.gridCtx.fillRect(cx + sliceWidth, cy + sliceHeight, gap, gap);
+                            }
+
+                            this.gridCtx.beginPath();
+                            if (!group.has(`${c},${r-1}`)) { this.gridCtx.moveTo(cx, cy); this.gridCtx.lineTo(cx + sliceWidth, cy); }
+                            if (!group.has(`${c},${r+1}`)) { this.gridCtx.moveTo(cx, cy + sliceHeight); this.gridCtx.lineTo(cx + sliceWidth, cy + sliceHeight); }
+                            if (!group.has(`${c-1},${r}`)) { this.gridCtx.moveTo(cx, cy); this.gridCtx.lineTo(cx, cy + sliceHeight); }
+                            if (!group.has(`${c+1},${r}`)) { this.gridCtx.moveTo(cx + sliceWidth, cy); this.gridCtx.lineTo(cx + sliceWidth, cy + sliceHeight); }
+                            this.gridCtx.stroke();
+                        }
+                    });
+                });
+
+                if (this.activeTool === 'calib4') {
+                    this.calib4Points.forEach((p, i) => {
+                        this.gridCtx.beginPath();
+                        this.gridCtx.arc(p.x, p.y, 8, 0, 2 * Math.PI);
+                        this.gridCtx.fillStyle = 'rgba(239, 68, 68, 0.8)';
+                        this.gridCtx.fill();
+                        this.gridCtx.lineWidth = 2;
+                        this.gridCtx.strokeStyle = 'white';
+                        this.gridCtx.stroke();
+
+                        this.gridCtx.fillStyle = 'white';
+                        this.gridCtx.font = "bold 12px sans-serif";
+                        this.gridCtx.fillText(i + 1, p.x - 4, p.y + 4);
+                    });
+                }
+            },
+
+            async sliceAndDownload() {
+                if (!this.isLoaded) return;
+
+                const btn = document.getElementById('sliceBtn');
+                const spinner = document.getElementById('loadingSpinner');
+                btn.disabled = true;
+                spinner.classList.remove('hidden');
+
+                setTimeout(async () => {
+                    try {
+                        const zip = new JSZip();
+                        const zipFolder = zip.folder(this.originalFileName + "_dily");
+                        
+                        const sliceWidth = parseInt(document.getElementById('sliceWidth').value);
+                        const sliceHeight = parseInt(document.getElementById('sliceHeight').value);
+                        const offsetX = parseInt(document.getElementById('offsetX').value);
+                        const offsetY = parseInt(document.getElementById('offsetY').value);
+                        const gap = parseInt(document.getElementById('gridGap').value);
+                        const mode = document.getElementById('exportMode').value;
+                        
+                        const imgWidth = this.imageElement.naturalWidth;
+                        const imgHeight = this.imageElement.naturalHeight;
+
+                        const sCanvas = document.getElementById('slicingCanvas');
+                        const sCtx = sCanvas.getContext('2d');
+
+                        const cols = Math.ceil((imgWidth - offsetX) / (sliceWidth + gap)) + 1;
+                        const rows = Math.ceil((imgHeight - offsetY) / (sliceHeight + gap)) + 1;
+
+                        let processedCells = new Set();
+                        let mergeIndex = 1;
+
+                        for (const group of this.mergedGroups) {
+                            if (group.size === 0) continue;
+
+                            let minCol = Infinity, maxCol = -Infinity;
+                            let minRow = Infinity, maxRow = -Infinity;
+
+                            group.forEach(key => {
+                                const [c, r] = key.split(',').map(Number);
+                                minCol = Math.min(minCol, c); maxCol = Math.max(maxCol, c);
+                                minRow = Math.min(minRow, r); maxRow = Math.max(maxRow, r);
+                                processedCells.add(key); 
+                            });
+
+                            const spanCols = maxCol - minCol + 1;
+                            const spanRows = maxRow - minRow + 1;
+
+                            let mergedCanvasW, mergedCanvasH;
+
+                            if (mode === 'grid') {
+                                mergedCanvasW = spanCols * (sliceWidth + gap);
+                                mergedCanvasH = spanRows * (sliceHeight + gap);
+                            } else {
+                                mergedCanvasW = spanCols * sliceWidth + (spanCols - 1) * gap;
+                                mergedCanvasH = spanRows * sliceHeight + (spanRows - 1) * gap;
+                            }
+
+                            sCanvas.width = mergedCanvasW;
+                            sCanvas.height = mergedCanvasH;
+                            sCtx.clearRect(0, 0, mergedCanvasW, mergedCanvasH);
+
+                            group.forEach(key => {
+                                const [c, r] = key.split(',').map(Number);
+                                
+                                if (mode === 'grid') {
+                                    const srcX = offsetX + c * (sliceWidth + gap) - gap/2;
+                                    const srcY = offsetY + r * (sliceHeight + gap) - gap/2;
+                                    const destX = (c - minCol) * (sliceWidth + gap);
+                                    const destY = (r - minRow) * (sliceHeight + gap);
+                                    
+                                    sCtx.drawImage(this.imageElement, srcX, srcY, sliceWidth + gap, sliceHeight + gap, destX, destY, sliceWidth + gap, sliceHeight + gap);
+                                } else {
+                                    const destX = (c - minCol) * (sliceWidth + gap);
+                                    const destY = (r - minRow) * (sliceHeight + gap);
+                                    const srcX = offsetX + c * (sliceWidth + gap);
+                                    const srcY = offsetY + r * (sliceHeight + gap);
+
+                                    sCtx.drawImage(this.imageElement, srcX, srcY, sliceWidth, sliceHeight, destX, destY, sliceWidth, sliceHeight);
+
+                                    if (group.has(`${c+1},${r}`)) {
+                                        sCtx.drawImage(this.imageElement, srcX + sliceWidth, srcY, gap, sliceHeight, destX + sliceWidth, destY, gap, sliceHeight);
+                                    }
+                                    if (group.has(`${c},${r+1}`)) {
+                                        sCtx.drawImage(this.imageElement, srcX, srcY + sliceHeight, sliceWidth, gap, destX, destY + sliceHeight, sliceWidth, gap);
+                                    }
+                                    if (group.has(`${c+1},${r}`) && group.has(`${c},${r+1}`) && group.has(`${c+1},${r+1}`)) {
+                                        sCtx.drawImage(this.imageElement, srcX + sliceWidth, srcY + sliceHeight, gap, gap, destX + sliceWidth, destY + sliceHeight, gap, gap);
+                                    }
+                                }
+                            });
+
+                            const dataURL = sCanvas.toDataURL("image/png");
+                            const base64Data = dataURL.replace(/^data:image\/(png|jpg);base64,/, "");
+                            zipFolder.file(`tvar_${mergeIndex}_${spanCols}x${spanRows}.png`, base64Data, {base64: true});
+                            mergeIndex++;
+                        }
+
+                        for (let r = -1; r < rows; r++) {
+                            for (let c = -1; c < cols; c++) {
+                                const key = `${c},${r}`;
+                                if (processedCells.has(key)) continue;
+
+                                let srcX, srcY, exportW, exportH;
+
+                                if (mode === 'grid') {
+                                    srcX = offsetX + c * (sliceWidth + gap) - gap/2;
+                                    srcY = offsetY + r * (sliceHeight + gap) - gap/2;
+                                    exportW = sliceWidth + gap;
+                                    exportH = sliceHeight + gap;
+                                } else {
+                                    srcX = offsetX + c * (sliceWidth + gap);
+                                    srcY = offsetY + r * (sliceHeight + gap);
+                                    exportW = sliceWidth;
+                                    exportH = sliceHeight;
+                                }
+
+                                if (srcX >= imgWidth || srcY >= imgHeight || srcX + exportW <= 0 || srcY + exportH <= 0) continue;
+
+                                sCanvas.width = exportW;
+                                sCanvas.height = exportH;
+                                sCtx.clearRect(0, 0, exportW, exportH);
+                                
+                                sCtx.drawImage(this.imageElement, srcX, srcY, exportW, exportH, 0, 0, exportW, exportH);
+
+                                const imgData = sCtx.getImageData(0, 0, exportW, exportH).data;
+                                const isEmpty = !imgData.some(alpha => alpha !== 0);
+                                if (isEmpty) continue;
+
+                                const dataURL = sCanvas.toDataURL("image/png");
+                                const base64Data = dataURL.replace(/^data:image\/(png|jpg);base64,/, "");
+
+                                zipFolder.file(`dil_${c}_${r}.png`, base64Data, {base64: true});
+                            }
+                        }
+
+                        const content = await zip.generateAsync({type:"blob"});
+                        const link = document.createElement('a');
+                        link.href = URL.createObjectURL(content);
+                        link.download = `${this.originalFileName}_rozrezano.zip`;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        
+                    } catch (error) {
+                        console.error("Chyba při řezání:", error);
+                        alert(translations[this.lang].alertError);
+                    } finally {
+                        btn.disabled = false;
+                        spinner.classList.add('hidden');
+                    }
+                }, 50);
+            }
+        };
+
+        window.onload = () => slicer.init();
+    </script>
+</body>
+</html>

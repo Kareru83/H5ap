@@ -1,0 +1,1976 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta charset="UTF-8">
+  <title>Kartičky</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+    }
+    
+    h1 {
+      color: #333;
+    }
+    
+    .flashcard {
+      width: 300px;
+      height: 400px;
+      background-color: #fff;
+      border: 1px solid #333;
+      border-radius: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      margin: 10px auto;
+      font-size: 46px;
+      font-weight: bold;
+      color: #333;
+    }
+    
+    .flashcard p {
+      display: none;
+    }
+    
+    #nextButton {
+      display: block;
+      width: 280px;
+      height: 40px;
+      margin: 10px auto;
+      padding: 10px;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      font-weight: bold;
+      background-color: #333;
+      color: #fff;
+      text-decoration: none;
+      text-align: center;
+      text-transform: uppercase;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .menuButton {
+      display: inline;
+      width: 95px;
+      margin: 10px auto;
+      padding: 10px;
+      background-color: #333;
+      color: #fff;
+      text-decoration: none;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .aktualButton {
+      display: inline;
+      width: 95px;
+      margin: 10px auto;
+      padding: 10px;
+      background-color: #333;
+      color: #fff;
+      text-decoration: none;
+      border-radius: 5px;
+      cursor: pointer;
+    }    
+    .switchButton {
+      display: inline;
+      width: 95px;
+      margin: 10px auto;
+      padding: 10px;
+      background-color: #333;
+      color: #fff;
+      text-decoration: none;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .setButton {
+      display: inline-block;
+      margin: 10px;
+      padding: 10px;
+      background-color: #333;
+      color: #fff;
+      text-decoration: none;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="mainPage">
+    <h1>Kartičky</h1>
+    <button class="setButton" onclick="startFlashcards(1)">Hiragana</button>
+    <button class="setButton" onclick="startFlashcards(3)">Katakana</button>
+    <button class="setButton" onclick="startFlashcards(5)">Kanji - radikál</button>
+    <button class="setButton" onclick="startFlashcards(7)">Lidské tělo</button>
+    <button class="setButton" onclick="startFlashcards(9)">Oblečení</button>
+    <button class="setButton" onclick="startFlashcards(11)">Profese</button>
+    <button class="setButton" onclick="startFlashcards(13)">Rodina</button>
+    <button class="setButton" onclick="startFlashcards(15)">Zvířata</button>    
+    <button class="setButton" onclick="startFlashcards(17)">Kalendář</button>    
+    <button class="setButton" onclick="startFlashcards(19)">Jídlo a pití</button>    
+    <button class="setButton" onclick="startFlashcards(21)">Doprava</button>            
+    <button class="setButton" onclick="startFlashcards(23)">Město</button>
+    <button class="setButton" onclick="startFlashcards(25)">Vesmír</button>    
+    <button class="setButton" onclick="startFlashcards(27)">Evropská unie</button>    
+    <button class="setButton" onclick="startFlashcards(29)">Sport</button>    
+    <button class="setButton" onclick="startFlashcards(31)">Tvary a barvy</button>
+    <button onclick="addToHomeScreen()">Přidat na domovskou obrazovku</button> 
+  </div>
+
+  <div id="flashcardsPage" style="display: none;">
+   <h1 id="pageTitle"></h1>
+  <div class="buttonContainer">
+    <button class="menuButton" onclick="showMenu()">Menu</button>
+    <button class="aktualButton" onclick="reloadFlashcards()">Zamíchat</button>
+    <button class="switchButton" onclick="loadNextFlashcards()">JP/CZ</button>
+  </div>
+
+
+  <div class="flashcardContainer">
+    <div class="flashcard" onclick="flipCard()">
+      <p class="front"></p>
+      <p class="back"></p>
+    </div>
+    <a href="#" id="nextButton" onclick="nextCard()">Další</a>
+  </div>
+</div>
+
+  
+  <script>
+    var flashcards1 = [
+{ front: "げ", back: "ge" },
+{ front: "ご", back: "go" },
+{ front: "ざ", back: "za" },
+{ front: "じ", back: "dži" },
+{ front: "ず", back: "dzu" },
+{ front: "ぜ", back: "ze" },
+{ front: "ぞ", back: "zo" },
+{ front: "だ", back: "da" },
+{ front: "ぢ", back: "(dži)" },
+{ front: "づ", back: "(dzu)" },
+{ front: "で", back: "de" },
+{ front: "ど", back: "do" },
+{ front: "ば", back: "ba" },
+{ front: "び", back: "bi" },
+{ front: "ぶ", back: "bu" },
+{ front: "べ", back: "be" },
+{ front: "ぼ", back: "bo" },
+{ front: "ぱ", back: "pa" },
+{ front: "ぴ", back: "pi" },
+{ front: "ぷ", back: "pu" },
+{ front: "ぺ", back: "pe" },
+{ front: "ぽ", back: "po" },
+{ front: "きゃ", back: "kja" },
+{ front: "きゅ", back: "kju" },
+{ front: "きょ", back: "kjo" },
+{ front: "しゃ", back: "ša" },
+{ front: "しゅ", back: "šu" },
+{ front: "しょ", back: "šo" },
+{ front: "ちゃ", back: "ča" },
+{ front: "ちゅ", back: "ču" },
+{ front: "ちょ", back: "čo" },
+{ front: "にゃ", back: "nja" },
+{ front: "にゅ", back: "nju" },
+{ front: "にょ", back: "njo" },
+{ front: "ひゃ", back: "hja" },
+{ front: "ひゅ", back: "hju" },
+{ front: "ひょ", back: "hjo" },
+{ front: "みゃ", back: "mja" },
+{ front: "みゅ", back: "mju" },
+{ front: "みょ", back: "mjo" },
+{ front: "りゃ", back: "rja" },
+{ front: "りゅ", back: "rju" },
+{ front: "りょ", back: "rjo" },
+{ front: "ぎゃ", back: "gja" },
+{ front: "ぎゅ", back: "gju" },
+{ front: "ぎょ", back: "gjo" },
+{ front: "じゃ", back: "dža" },
+{ front: "じゅ", back: "džu" },
+{ front: "じょ", back: "džo" },
+{ front: "ぢゃ", back: "(dža)" },
+{ front: "ぢゅ", back: "(džu)" },
+{ front: "ぢょ", back: "(džo)" },
+{ front: "びゃ", back: "bja" },
+{ front: "びゅ", back: "bju" },
+{ front: "びょ", back: "bjo" },
+{ front: "ぴゃ", back: "pja" },
+{ front: "ぴゅ", back: "pju" },
+{ front: "ぴょ", back: "pjo" },
+    ];
+
+    var flashcards2 = [
+{ front: "a", back: "あ" },
+{ front: "i", back: "い" },
+{ front: "u", back: "う" },
+{ front: "e", back: "え" },
+{ front: "o", back: "お" },
+{ front: "ka", back: "か" },
+{ front: "ki", back: "き" },
+{ front: "ku", back: "く" },
+{ front: "ke", back: "け" },
+{ front: "ko", back: "こ" },
+{ front: "sa", back: "さ" },
+{ front: "ši", back: "し" },
+{ front: "su", back: "す" },
+{ front: "se", back: "せ" },
+{ front: "so", back: "そ" },
+{ front: "ta", back: "た" },
+{ front: "či", back: "ち" },
+{ front: "cu", back: "つ" },
+{ front: "te", back: "て" },
+{ front: "to", back: "と" },
+{ front: "na", back: "な" },
+{ front: "ni", back: "に" },
+{ front: "nu", back: "ぬ" },
+{ front: "ne", back: "ね" },
+{ front: "no", back: "の" },
+{ front: "ha", back: "は" },
+{ front: "hi", back: "ひ" },
+{ front: "fu", back: "ふ" },
+{ front: "he", back: "へ" },
+{ front: "ho", back: "ほ" },
+{ front: "ma", back: "ま" },
+{ front: "mi", back: "み" },
+{ front: "mu", back: "む" },
+{ front: "me", back: "め" },
+{ front: "mo", back: "も" },
+{ front: "ja", back: "や" },
+{ front: "ju", back: "ゆ" },
+{ front: "jo", back: "よ" },
+{ front: "ra", back: "ら" },
+{ front: "ri", back: "り" },
+{ front: "ru", back: "る" },
+{ front: "re", back: "れ" },
+{ front: "ro", back: "ろ" },
+{ front: "wa", back: "わ" },
+{ front: "wi", back: "ゐ" },
+{ front: "we", back: "ゑ" },
+{ front: "o/wo", back: "を" },
+{ front: "n", back: "ん" },
+{ front: "ga", back: "が" },
+{ front: "gi", back: "ぎ" },
+{ front: "gu", back: "ぐ" },
+{ front: "ge", back: "げ" },
+{ front: "go", back: "ご" },
+{ front: "za", back: "ざ" },
+{ front: "dži", back: "じ" },
+{ front: "dzu", back: "ず" },
+{ front: "ze", back: "ぜ" },
+{ front: "zo", back: "ぞ" },
+{ front: "da", back: "だ" },
+{ front: "(dži)", back: "ぢ" },
+{ front: "(dzu)", back: "づ" },
+{ front: "de", back: "で" },
+{ front: "do", back: "ど" },
+{ front: "ba", back: "ば" },
+{ front: "bi", back: "び" },
+{ front: "bu", back: "ぶ" },
+{ front: "be", back: "べ" },
+{ front: "bo", back: "ぼ" },
+{ front: "pa", back: "ぱ" },
+{ front: "pi", back: "ぴ" },
+{ front: "pu", back: "ぷ" },
+{ front: "pe", back: "ぺ" },
+{ front: "po", back: "ぽ" },
+{ front: "kja", back: "きゃ" },
+{ front: "kju", back: "きゅ" },
+{ front: "kjo", back: "きょ" },
+{ front: "ša", back: "しゃ" },
+{ front: "šu", back: "しゅ" },
+{ front: "šo", back: "しょ" },
+{ front: "ča", back: "ちゃ" },
+{ front: "ču", back: "ちゅ" },
+{ front: "čo", back: "ちょ" },
+{ front: "nja", back: "にゃ" },
+{ front: "nju", back: "にゅ" },
+{ front: "njo", back: "にょ" },
+{ front: "hja", back: "ひゃ" },
+{ front: "hju", back: "ひゅ" },
+{ front: "hjo", back: "ひょ" },
+{ front: "mja", back: "みゃ" },
+{ front: "mju", back: "みゅ" },
+{ front: "mjo", back: "みょ" },
+{ front: "rja", back: "りゃ" },
+{ front: "rju", back: "りゅ" },
+{ front: "rjo", back: "りょ" },
+{ front: "gja", back: "ぎゃ" },
+{ front: "gju", back: "ぎゅ" },
+{ front: "gjo", back: "ぎょ" },
+{ front: "dža", back: "じゃ" },
+{ front: "džu", back: "じゅ" },
+{ front: "džo", back: "じょ" },
+{ front: "(dža)", back: "ぢゃ" },
+{ front: "(džu)", back: "ぢゅ" },
+{ front: "(džo)", back: "ぢょ" },
+{ front: "bja", back: "びゃ" },
+{ front: "bju", back: "びゅ" },
+{ front: "bjo", back: "びょ" },
+{ front: "pja", back: "ぴゃ" },
+{ front: "pju", back: "ぴゅ" },
+{ front: "pjo", back: "ぴょ" },
+    ];
+
+    var flashcards3 = [
+{ front: "ア", back: "a" },
+{ front: "イ", back: "i" },
+{ front: "ウ", back: "u" },
+{ front: "エ", back: "e" },
+{ front: "オ", back: "o" },
+{ front: "カ", back: "ka" },
+{ front: "キ", back: "ki" },
+{ front: "ク", back: "ku" },
+{ front: "ケ", back: "ke" },
+{ front: "コ", back: "ko" },
+{ front: "サ", back: "sa" },
+{ front: "シ", back: "ši" },
+{ front: "ス", back: "su" },
+{ front: "セ", back: "se" },
+{ front: "ソ", back: "so" },
+{ front: "タ", back: "ta" },
+{ front: "チ", back: "či" },
+{ front: "ツ", back: "cu" },
+{ front: "テ", back: "te" },
+{ front: "ト", back: "to" },
+{ front: "ナ", back: "na" },
+{ front: "ニ", back: "ni" },
+{ front: "ヌ", back: "nu" },
+{ front: "ネ", back: "ne" },
+{ front: "ノ", back: "no" },
+{ front: "ハ", back: "ha" },
+{ front: "ヒ", back: "hi" },
+{ front: "フ", back: "fu" },
+{ front: "ヘ", back: "he" },
+{ front: "ホ", back: "ho" },
+{ front: "マ", back: "ma" },
+{ front: "ミ", back: "mi" },
+{ front: "ム", back: "mu" },
+{ front: "メ", back: "me" },
+{ front: "モ", back: "mo" },
+{ front: "ヤ", back: "ja" },
+{ front: "ユ", back: "ju" },
+{ front: "ヨ", back: "jo" },
+{ front: "ラ", back: "ra" },
+{ front: "リ", back: "ri" },
+{ front: "ル", back: "ru" },
+{ front: "レ", back: "re" },
+{ front: "ロ", back: "ro" },
+{ front: "ワ", back: "wa" },
+{ front: "ヰ", back: "wi" },
+{ front: "ヱ", back: "we" },
+{ front: "ヲ", back: "o/wo" },
+{ front: "ン", back: "n" },
+{ front: "ガ", back: "ga" },
+{ front: "ギ", back: "gi" },
+{ front: "グ", back: "gu" },
+{ front: "ゲ", back: "ge" },
+{ front: "ゴ", back: "go" },
+{ front: "ザ", back: "za" },
+{ front: "ジ", back: "dži" },
+{ front: "ズ", back: "dzu" },
+{ front: "ゼ", back: "ze" },
+{ front: "ゾ", back: "zo" },
+{ front: "ダ", back: "da" },
+{ front: "ヂ", back: "(dži)" },
+{ front: "ヅ", back: "(dzu)" },
+{ front: "デ", back: "de" },
+{ front: "ド", back: "do" },
+{ front: "バ", back: "ba" },
+{ front: "ビ", back: "bi" },
+{ front: "ブ", back: "bu" },
+{ front: "ベ", back: "be" },
+{ front: "ボ", back: "bo" },
+{ front: "パ", back: "pa" },
+{ front: "ピ", back: "pi" },
+{ front: "プ", back: "pu" },
+{ front: "ペ", back: "pe" },
+{ front: "ポ", back: "po" },
+{ front: "キャ", back: "kja" },
+{ front: "キュ", back: "kju" },
+{ front: "キョ", back: "kjo" },
+{ front: "シャ", back: "ša" },
+{ front: "シュ", back: "šu" },
+{ front: "ショ", back: "šo" },
+{ front: "チャ", back: "ča" },
+{ front: "チュ", back: "ču" },
+{ front: "チョ", back: "čo" },
+{ front: "ニャ", back: "nja" },
+{ front: "ニュ", back: "nju" },
+{ front: "ニョ", back: "njo" },
+{ front: "ヒャ", back: "hja" },
+{ front: "ヒュ", back: "hju" },
+{ front: "ヒョ", back: "hjo" },
+{ front: "ミャ", back: "mja" },
+{ front: "ミュ", back: "mju" },
+{ front: "ミョ", back: "mjo" },
+{ front: "リャ", back: "rja" },
+{ front: "リュ", back: "rju" },
+{ front: "リョ", back: "rjo" },
+{ front: "ギャ", back: "gja" },
+{ front: "ギュ", back: "gju" },
+{ front: "ギョ", back: "gjo" },
+{ front: "ジャ", back: "dža" },
+{ front: "ジュ", back: "džu" },
+{ front: "ジョ", back: "džo" },
+{ front: "ヂャ", back: "(dža)" },
+{ front: "ヂュ", back: "(džu)" },
+{ front: "ヂョ", back: "(džo)" },
+{ front: "ビャ", back: "bja" },
+{ front: "ビュ", back: "bju" },
+{ front: "ビョ", back: "bjo" },
+{ front: "ピャ", back: "pja" },
+{ front: "ピュ", back: "pju" },
+{ front: "ピョ", back: "pjo" },
+
+    ];
+
+    var flashcards4 = [      
+{ front: "a", back: "ア" },
+{ front: "i", back: "イ" },
+{ front: "u", back: "ウ" },
+{ front: "e", back: "エ" },
+{ front: "o", back: "オ" },
+{ front: "ka", back: "カ" },
+{ front: "ki", back: "キ" },
+{ front: "ku", back: "ク" },
+{ front: "ke", back: "ケ" },
+{ front: "ko", back: "コ" },
+{ front: "sa", back: "サ" },
+{ front: "ši", back: "シ" },
+{ front: "su", back: "ス" },
+{ front: "se", back: "セ" },
+{ front: "so", back: "ソ" },
+{ front: "ta", back: "タ" },
+{ front: "či", back: "チ" },
+{ front: "cu", back: "ツ" },
+{ front: "te", back: "テ" },
+{ front: "to", back: "ト" },
+{ front: "na", back: "ナ" },
+{ front: "ni", back: "ニ" },
+{ front: "nu", back: "ヌ" },
+{ front: "ne", back: "ネ" },
+{ front: "no", back: "ノ" },
+{ front: "ha", back: "ハ" },
+{ front: "hi", back: "ヒ" },
+{ front: "fu", back: "フ" },
+{ front: "he", back: "ヘ" },
+{ front: "ho", back: "ホ" },
+{ front: "ma", back: "マ" },
+{ front: "mi", back: "ミ" },
+{ front: "mu", back: "ム" },
+{ front: "me", back: "メ" },
+{ front: "mo", back: "モ" },
+{ front: "ja", back: "ヤ" },
+{ front: "ju", back: "ユ" },
+{ front: "jo", back: "ヨ" },
+{ front: "ra", back: "ラ" },
+{ front: "ri", back: "リ" },
+{ front: "ru", back: "ル" },
+{ front: "re", back: "レ" },
+{ front: "ro", back: "ロ" },
+{ front: "wa", back: "ワ" },
+{ front: "wi", back: "ヰ" },
+{ front: "we", back: "ヱ" },
+{ front: "o/wo", back: "ヲ" },
+{ front: "n", back: "ン" },
+{ front: "ga", back: "ガ" },
+{ front: "gi", back: "ギ" },
+{ front: "gu", back: "グ" },
+{ front: "ge", back: "ゲ" },
+{ front: "go", back: "ゴ" },
+{ front: "za", back: "ザ" },
+{ front: "dži", back: "ジ" },
+{ front: "dzu", back: "ズ" },
+{ front: "ze", back: "ゼ" },
+{ front: "zo", back: "ゾ" },
+{ front: "da", back: "ダ" },
+{ front: "(dži)", back: "ヂ" },
+{ front: "(dzu)", back: "ヅ" },
+{ front: "de", back: "デ" },
+{ front: "do", back: "ド" },
+{ front: "ba", back: "バ" },
+{ front: "bi", back: "ビ" },
+{ front: "bu", back: "ブ" },
+{ front: "be", back: "ベ" },
+{ front: "bo", back: "ボ" },
+{ front: "pa", back: "パ" },
+{ front: "pi", back: "ピ" },
+{ front: "pu", back: "プ" },
+{ front: "pe", back: "ペ" },
+{ front: "po", back: "ポ" },
+{ front: "kja", back: "キャ" },
+{ front: "kju", back: "キュ" },
+{ front: "kjo", back: "キョ" },
+{ front: "ša", back: "シャ" },
+{ front: "šu", back: "シュ" },
+{ front: "šo", back: "ショ" },
+{ front: "ča", back: "チャ" },
+{ front: "ču", back: "チュ" },
+{ front: "čo", back: "チョ" },
+{ front: "nja", back: "ニャ" },
+{ front: "nju", back: "ニュ" },
+{ front: "njo", back: "ニョ" },
+{ front: "hja", back: "ヒャ" },
+{ front: "hju", back: "ヒュ" },
+{ front: "hjo", back: "ヒョ" },
+{ front: "mja", back: "ミャ" },
+{ front: "mju", back: "ミュ" },
+{ front: "mjo", back: "ミョ" },
+{ front: "rja", back: "リャ" },
+{ front: "rju", back: "リュ" },
+{ front: "rjo", back: "リョ" },
+{ front: "gja", back: "ギャ" },
+{ front: "gju", back: "ギュ" },
+{ front: "gjo", back: "ギョ" },
+{ front: "dža", back: "ジャ" },
+{ front: "džu", back: "ジュ" },
+{ front: "džo", back: "ジョ" },
+{ front: "(dža)", back: "ヂャ" },
+{ front: "(džu)", back: "ヂュ" },
+{ front: "(džo)", back: "ヂョ" },
+{ front: "bja", back: "ビャ" },
+{ front: "bju", back: "ビュ" },
+{ front: "bjo", back: "ビョ" },
+{ front: "pja", back: "ピャ" },
+{ front: "pju", back: "ピュ" },
+{ front: "pjo", back: "ピョ" },
+    ];
+
+    var flashcards5 = [
+{ front: "一", back: "jedna" },
+{ front: "｜", back: "svislá tyč" },
+{ front: "丶", back: "tečka" },
+{ front: "丿 ", back: "tyč s odtažením" },
+{ front: "乙 ", back: "pozdější, dvojí, zvláštní" },
+{ front: "亅 ", back: "tyč s hákem" },
+{ front: "二 ", back: "dva" },
+{ front: "亠 ", back: "poklička" },
+{ front: "人 ", back: "člověk" },
+{ front: "儿 ", back: "lidské nohy" },
+{ front: "入 ", back: "vstup" },
+{ front: "八 ", back: "osm" },
+{ front: "冂", back: "převrácená krabice" },
+{ front: "冖 ", back: "čelenka wa" },
+{ front: "冫 ", back: "voda na 2 tahy, led" },
+{ front: "几 ", back: "stůl" },
+{ front: "凵 ", back: "otevřená krabice" },
+{ front: "刀 ", back: "meč" },
+{ front: "力 ", back: "síla" },
+{ front: "勹 ", back: "obal" },
+{ front: "匕 ", back: "lžíce, katakanové hi" },
+{ front: "匚 ", back: "krabice" },
+{ front: "匸 ", back: "skrýš" },
+{ front: "十 ", back: "dest" },
+{ front: "卜 ", back: "věštba, katakanové to" },
+{ front: "卩 ", back: "pečeť" },
+{ front: "厂 ", back: "útes" },
+{ front: "厶", back: "katakanové mu" },
+{ front: "又", back: "opět, malá vidlice" },
+{ front: "口 ", back: "ústa" },
+{ front: "囗 ", back: "země, stát" },
+{ front: "土 ", back: "země, půda" },
+{ front: "士 ", back: "bojovník" },
+{ front: "夂 ", back: "zimní čelenka, střední vidlice" },
+{ front: "夊 ", back: "varianta radikálu 34" },
+{ front: "夕 ", back: "večer, podvečer" },
+{ front: "大 ", back: "velký" },
+{ front: "女 ", back: "žena" },
+{ front: "子 ", back: "dítě, mládě" },
+{ front: "宀 ", back: "čelenka u" },
+{ front: "寸 ", back: "palec" },
+{ front: "小", back: "malý" },
+{ front: "尢 ", back: "varianta radikálu 37" },
+{ front: "尸 ", back: "mrtvola" },
+{ front: "屮 ", back: "stará tráva" },
+{ front: "山 ", back: "hora" },
+{ front: "巛 ", back: "řeka" },
+{ front: "工 ", back: "výstavba, stavební práce" },
+{ front: "己 ", back: "já (osobně)" },
+{ front: "巾 ", back: "šátek, hadr" },
+{ front: "干", back: "suchý" },
+{ front: "幺 ", back: "krátká nit" },
+{ front: "广 ", back: "útes s tečkou" },
+{ front: "廴 ", back: "prodloužení" },
+{ front: "廾 ", back: "založené ruce" },
+{ front: "弋 ", back: "obřad" },
+{ front: "弓", back: "luk" },
+{ front: "彐 ", back: "katakanové jo" },
+{ front: "彡 ", back: "vlasy" },
+{ front: "彳 ", back: "levá stopa" },
+{ front: "心 ", back: "srdce, mysl" },
+{ front: "戈 ", back: "halapartna" },
+{ front: "戶 ", back: "dveře" },
+{ front: "手 ", back: "ruka" },
+{ front: "支 ", back: "větev" },
+{ front: "攴 ", back: "velká vidlice" },
+{ front: "文 ", back: "věta, text" },
+{ front: "斗 ", back: "odměrka" },
+{ front: "斤 ", back: "sekyra" },
+{ front: "方 ", back: "člověk, osoba" },
+{ front: "无", back: "nic" },
+{ front: "日 ", back: "den, slunce" },
+{ front: "曰 ", back: "placaté slunce" },
+{ front: "月 ", back: "měsíc" },
+{ front: "木 ", back: "strom" },
+{ front: "欠 ", back: "zívání" },
+{ front: "止 ", back: "zastavit se, stát" },
+{ front: "歹 ", back: "smrt" },
+{ front: "殳 ", back: "vidlice ru" },
+{ front: "毋 ", back: "matka" },
+{ front: "比 ", back: "srovnání" },
+{ front: "毛 ", back: "chlup, srst" },
+{ front: "氏 ", back: "klan, rod" },
+{ front: "气 ", back: "pára" },
+{ front: "水 ", back: "voda" },
+{ front: "火", back: "oheň" },
+{ front: "爪 ", back: "drápy" },
+{ front: "父 ", back: "otec" },
+{ front: "爻 ", back: "míchat, dvojité x" },
+{ front: "爿 ", back: "levá strana" },
+{ front: "片 ", back: "pravá strana" },
+{ front: "牙 ", back: "tesák, kel" },
+{ front: "牛 ", back: "kráva, buvol" },
+{ front: "犬", back: "pes" },
+{ front: "玄 ", back: "přítmí, šero" },
+{ front: "玉 ", back: "koule, míč; klenot" },
+{ front: "瓜 ", back: "meloun, tykev" },
+{ front: "瓦 ", back: "střešní taška" },
+{ front: "甘 ", back: "sladký" },
+{ front: "生", back: "žít" },
+{ front: "用 ", back: "používat" },
+{ front: "田 ", back: "pole" },
+{ front: "疋 ", back: "numerativ pro zvířata" },
+{ front: "疒 ", back: "nemoc" },
+{ front: "癶 ", back: "stan" },
+{ front: "白 ", back: "bílá" },
+{ front: "皮 ", back: "kožka" },
+{ front: "皿 ", back: "talíř" },
+{ front: "目 ", back: "oko" },
+{ front: "矛 ", back: "halapartna, oštěp" },
+{ front: "矢 ", back: "šíp" },
+{ front: "石 ", back: "kámen" },
+{ front: "示 ", back: "ukázat" },
+{ front: "禸 ", back: "stopa" },
+{ front: "禾", back: "klas" },
+{ front: "穴 ", back: "díra, propast" },
+{ front: "立", back: "stát" },
+{ front: "竹", back: "bambus" },
+{ front: "米", back: "rýže" },
+{ front: "糸", back: "nit" },
+{ front: "缶", back: "džbán" },
+{ front: "网", back: "síť" },
+{ front: "羊", back: "ovce" },
+{ front: "羽", back: "křídla, pero" },
+{ front: "老", back: "stáří" },
+{ front: "而", back: "hrábě" },
+{ front: "耒", back: "pluh" },
+{ front: "耳", back: "ucho" },
+{ front: "聿", back: "štětec" },
+{ front: "肉", back: "maso" },
+{ front: "臣", back: "ministr" },
+{ front: "自", back: "sám za sebe, osobně" },
+{ front: "至", back: "vést" },
+{ front: "臼", back: "moždíř" },
+{ front: "舌", back: "jazyk" },
+{ front: "舛", back: "tanec" },
+{ front: "舟", back: "loď" },
+{ front: "艮", back: "dobrý" },
+{ front: "色", back: "barva" },
+{ front: "艸", back: "tráva" },
+{ front: "虍", back: "tygr" },
+{ front: "虫", back: "hmyz" },
+{ front: "血", back: "krev" },
+{ front: "行", back: "chůze" },
+{ front: "衣", back: "šat, roucho" },
+{ front: "襾", back: "západ" },
+{ front: "見", back: "vidět" },
+{ front: "角", back: "roh, nároží" },
+{ front: "言", back: "říkat, mluvit" },
+{ front: "谷", back: "údolí" },
+{ front: "豆", back: "fazole, bob" },
+{ front: "豕", back: "prase, vepř" },
+{ front: "豸", back: "divoký pes, jezevec" },
+{ front: "貝", back: "škeble, ústřice" },
+{ front: "赤", back: "červená" },
+{ front: "走", back: "běžet, jet" },
+{ front: "足", back: "noha" },
+{ front: "身", back: "lidské tělo, bytost" },
+{ front: "車", back: "vůz, auto" },
+{ front: "辛", back: "slaný" },
+{ front: "辰", back: "drak" },
+{ front: "辵", back: "cesta" },
+{ front: "邑", back: "velká vesnice" },
+{ front: "酉", back: "kohout" },
+{ front: "釆", back: "rýže no" },
+{ front: "里", back: "osada, vesnice" },
+{ front: "金", back: "kov, peníze" },
+{ front: "長", back: "dlouhý" },
+{ front: "門", back: "brána, vchod, vrata" },
+{ front: "阜", back: "malá vesnice" },
+{ front: "隶", back: "otrok" },
+{ front: "隹", back: "vrabec" },
+{ front: "雨", back: "déšť" },
+{ front: "靑", back: "modrá, zelená" },
+{ front: "非", back: "zápor" },
+{ front: "面", back: "líc, tvář" },
+{ front: "革", back: "kůže, pokožka" },
+{ front: "韋", back: "vyčiněná kůže" },
+{ front: "韭", back: "pažitka" },
+{ front: "音", back: "zvuk" },
+{ front: "頁", back: "velká mušle" },
+{ front: "風", back: "vítr" },
+{ front: "飛", back: "létat" },
+{ front: "食", back: "jíst" },
+{ front: "首", back: "krk" },
+{ front: "香", back: "vůně" },
+{ front: "馬", back: "kůň" },
+{ front: "骨", back: "kost" },
+{ front: "高", back: "vysoký, drahý" },
+{ front: "髟", back: "vlasy" },
+{ front: "鬥", back: "velká brána" },
+{ front: "鬯", back: "vonná bylina" },
+{ front: "鬲", back: "trojnožka" },
+{ front: "鬼", back: "ďábel, čert" },
+{ front: "魚", back: "ryba" },
+{ front: "鳥", back: "pták" },
+{ front: "鹵", back: "sůl" },
+{ front: "鹿", back: "jelínek" },
+{ front: "麥", back: "obilí" },
+{ front: "麻", back: "konopí" },
+{ front: "黃", back: "žlutá barva" },
+{ front: "黍", back: "proso" },
+{ front: "黑", back: "čerň" },
+{ front: "黹", back: "síť" },
+{ front: "黽", back: "velká žába" },
+{ front: "鼎", back: "kotlík" },
+{ front: "鼓", back: "buben" },
+{ front: "鼠", back: "myš" },
+{ front: "鼻", back: "nos" },
+{ front: "齊", back: "stejný" },
+{ front: "齒", back: "zub" },
+{ front: "龍", back: "drak" },
+{ front: "龜", back: "želva" },
+{ front: "龠", back: "píšťala" },
+    ];
+
+    var flashcards6 = [
+{ front: "jedna", back: "一" },
+{ front: "svislá tyč", back: "｜" },
+{ front: "tečka", back: "丶" },
+{ front: "tyč s odtažením", back: "丿 " },
+{ front: "pozdější, dvojí, zvláštní", back: "乙 " },
+{ front: "tyč s hákem", back: "亅 " },
+{ front: "dva", back: "二 " },
+{ front: "poklička", back: "亠 " },
+{ front: "člověk", back: "人 " },
+{ front: "lidské nohy", back: "儿 " },
+{ front: "vstup", back: "入 " },
+{ front: "osm", back: "八 " },
+{ front: "převrácená krabice", back: "冂" },
+{ front: "čelenka wa", back: "冖 " },
+{ front: "voda na 2 tahy, led", back: "冫 " },
+{ front: "stůl", back: "几 " },
+{ front: "otevřená krabice", back: "凵 " },
+{ front: "meč", back: "刀 " },
+{ front: "síla", back: "力 " },
+{ front: "obal", back: "勹 " },
+{ front: "lžíce, katakanové hi", back: "匕 " },
+{ front: "krabice", back: "匚 " },
+{ front: "skrýš", back: "匸 " },
+{ front: "dest", back: "十 " },
+{ front: "věštba, katakanové to", back: "卜 " },
+{ front: "pečeť", back: "卩 " },
+{ front: "útes", back: "厂 " },
+{ front: "katakanové mu", back: "厶" },
+{ front: "opět, malá vidlice", back: "又" },
+{ front: "ústa", back: "口 " },
+{ front: "země, stát", back: "囗 " },
+{ front: "země, půda", back: "土 " },
+{ front: "bojovník", back: "士 " },
+{ front: "zimní čelenka, střední vidlice", back: "夂 " },
+{ front: "varianta radikálu 34", back: "夊 " },
+{ front: "večer, podvečer", back: "夕 " },
+{ front: "velký", back: "大 " },
+{ front: "žena", back: "女 " },
+{ front: "dítě, mládě", back: "子 " },
+{ front: "čelenka u", back: "宀 " },
+{ front: "palec", back: "寸 " },
+{ front: "malý", back: "小" },
+{ front: "varianta radikálu 37", back: "尢 " },
+{ front: "mrtvola", back: "尸 " },
+{ front: "stará tráva", back: "屮 " },
+{ front: "hora", back: "山 " },
+{ front: "řeka", back: "巛 " },
+{ front: "výstavba, stavební práce", back: "工 " },
+{ front: "já (osobně)", back: "己 " },
+{ front: "šátek, hadr", back: "巾 " },
+{ front: "suchý", back: "干" },
+{ front: "krátká nit", back: "幺 " },
+{ front: "útes s tečkou", back: "广 " },
+{ front: "prodloužení", back: "廴 " },
+{ front: "založené ruce", back: "廾 " },
+{ front: "obřad", back: "弋 " },
+{ front: "luk", back: "弓" },
+{ front: "katakanové jo", back: "彐 " },
+{ front: "vlasy", back: "彡 " },
+{ front: "levá stopa", back: "彳 " },
+{ front: "srdce, mysl", back: "心 " },
+{ front: "halapartna", back: "戈 " },
+{ front: "dveře", back: "戶 " },
+{ front: "ruka", back: "手 " },
+{ front: "větev", back: "支 " },
+{ front: "velká vidlice", back: "攴 " },
+{ front: "věta, text", back: "文 " },
+{ front: "odměrka", back: "斗 " },
+{ front: "sekyra", back: "斤 " },
+{ front: "člověk, osoba", back: "方 " },
+{ front: "nic", back: "无" },
+{ front: "den, slunce", back: "日 " },
+{ front: "placaté slunce", back: "曰 " },
+{ front: "měsíc", back: "月 " },
+{ front: "strom", back: "木 " },
+{ front: "zívání", back: "欠 " },
+{ front: "zastavit se, stát", back: "止 " },
+{ front: "smrt", back: "歹 " },
+{ front: "vidlice ru", back: "殳 " },
+{ front: "matka", back: "毋 " },
+{ front: "srovnání", back: "比 " },
+{ front: "chlup, srst", back: "毛 " },
+{ front: "klan, rod", back: "氏 " },
+{ front: "pára", back: "气 " },
+{ front: "voda", back: "水 " },
+{ front: "oheň", back: "火" },
+{ front: "drápy", back: "爪 " },
+{ front: "otec", back: "父 " },
+{ front: "míchat, dvojité x", back: "爻 " },
+{ front: "levá strana", back: "爿 " },
+{ front: "pravá strana", back: "片 " },
+{ front: "tesák, kel", back: "牙 " },
+{ front: "kráva, buvol", back: "牛 " },
+{ front: "pes", back: "犬" },
+{ front: "přítmí, šero", back: "玄 " },
+{ front: "koule, míč; klenot", back: "玉 " },
+{ front: "meloun, tykev", back: "瓜 " },
+{ front: "střešní taška", back: "瓦 " },
+{ front: "sladký", back: "甘 " },
+{ front: "žít", back: "生" },
+{ front: "používat", back: "用 " },
+{ front: "pole", back: "田 " },
+{ front: "numerativ pro zvířata", back: "疋 " },
+{ front: "nemoc", back: "疒 " },
+{ front: "stan", back: "癶 " },
+{ front: "bílá", back: "白 " },
+{ front: "kožka", back: "皮 " },
+{ front: "talíř", back: "皿 " },
+{ front: "oko", back: "目 " },
+{ front: "halapartna, oštěp", back: "矛 " },
+{ front: "šíp", back: "矢 " },
+{ front: "kámen", back: "石 " },
+{ front: "ukázat", back: "示 " },
+{ front: "stopa", back: "禸 " },
+{ front: "klas", back: "禾" },
+{ front: "díra, propast", back: "穴 " },
+{ front: "stát", back: "立" },
+{ front: "bambus", back: "竹" },
+{ front: "rýže", back: "米" },
+{ front: "nit", back: "糸" },
+{ front: "džbán", back: "缶" },
+{ front: "síť", back: "网" },
+{ front: "ovce", back: "羊" },
+{ front: "křídla, pero", back: "羽" },
+{ front: "stáří", back: "老" },
+{ front: "hrábě", back: "而" },
+{ front: "pluh", back: "耒" },
+{ front: "ucho", back: "耳" },
+{ front: "štětec", back: "聿" },
+{ front: "maso", back: "肉" },
+{ front: "ministr", back: "臣" },
+{ front: "sám za sebe, osobně", back: "自" },
+{ front: "vést", back: "至" },
+{ front: "moždíř", back: "臼" },
+{ front: "jazyk", back: "舌" },
+{ front: "tanec", back: "舛" },
+{ front: "loď", back: "舟" },
+{ front: "dobrý", back: "艮" },
+{ front: "barva", back: "色" },
+{ front: "tráva", back: "艸" },
+{ front: "tygr", back: "虍" },
+{ front: "hmyz", back: "虫" },
+{ front: "krev", back: "血" },
+{ front: "chůze", back: "行" },
+{ front: "šat, roucho", back: "衣" },
+{ front: "západ", back: "襾" },
+{ front: "vidět", back: "見" },
+{ front: "roh, nároží", back: "角" },
+{ front: "říkat, mluvit", back: "言" },
+{ front: "údolí", back: "谷" },
+{ front: "fazole, bob", back: "豆" },
+{ front: "prase, vepř", back: "豕" },
+{ front: "divoký pes, jezevec", back: "豸" },
+{ front: "škeble, ústřice", back: "貝" },
+{ front: "červená", back: "赤" },
+{ front: "běžet, jet", back: "走" },
+{ front: "noha", back: "足" },
+{ front: "lidské tělo, bytost", back: "身" },
+{ front: "vůz, auto", back: "車" },
+{ front: "slaný", back: "辛" },
+{ front: "drak", back: "辰" },
+{ front: "cesta", back: "辵" },
+{ front: "velká vesnice", back: "邑" },
+{ front: "kohout", back: "酉" },
+{ front: "rýže no", back: "釆" },
+{ front: "osada, vesnice", back: "里" },
+{ front: "kov, peníze", back: "金" },
+{ front: "dlouhý", back: "長" },
+{ front: "brána, vchod, vrata", back: "門" },
+{ front: "malá vesnice", back: "阜" },
+{ front: "otrok", back: "隶" },
+{ front: "vrabec", back: "隹" },
+{ front: "déšť", back: "雨" },
+{ front: "modrá, zelená", back: "靑" },
+{ front: "zápor", back: "非" },
+{ front: "líc, tvář", back: "面" },
+{ front: "kůže, pokožka", back: "革" },
+{ front: "vyčiněná kůže", back: "韋" },
+{ front: "pažitka", back: "韭" },
+{ front: "zvuk", back: "音" },
+{ front: "velká mušle", back: "頁" },
+{ front: "vítr", back: "風" },
+{ front: "létat", back: "飛" },
+{ front: "jíst", back: "食" },
+{ front: "krk", back: "首" },
+{ front: "vůně", back: "香" },
+{ front: "kůň", back: "馬" },
+{ front: "kost", back: "骨" },
+{ front: "vysoký, drahý", back: "高" },
+{ front: "vlasy", back: "髟" },
+{ front: "velká brána", back: "鬥" },
+{ front: "vonná bylina", back: "鬯" },
+{ front: "trojnožka", back: "鬲" },
+{ front: "ďábel, čert", back: "鬼" },
+{ front: "ryba", back: "魚" },
+{ front: "pták", back: "鳥" },
+{ front: "sůl", back: "鹵" },
+{ front: "jelínek", back: "鹿" },
+{ front: "obilí", back: "麥" },
+{ front: "konopí", back: "麻" },
+{ front: "žlutá barva", back: "黃" },
+{ front: "proso", back: "黍" },
+{ front: "čerň", back: "黑" },
+{ front: "síť", back: "黹" },
+{ front: "velká žába", back: "黽" },
+{ front: "kotlík", back: "鼎" },
+{ front: "buben", back: "鼓" },
+{ front: "myš", back: "鼠" },
+{ front: "nos", back: "鼻" },
+{ front: "stejný", back: "齊" },
+{ front: "zub", back: "齒" },
+{ front: "drak", back: "龍" },
+{ front: "želva", back: "龜" },
+{ front: "píšťala", back: "龠" },
+    ];
+
+
+    var flashcards7 = [
+{ front: "体  [karada]", back: "tělo" },
+{ front: "手  [te]", back: "ruka" },
+{ front: "頭  [atama]", back: "hlava" },
+{ front: "首  [kubi]", back: "krk" },
+{ front: "肩  [kata]", back: "rameno" },
+{ front: "胸  [mune]", back: "prsa" },
+{ front: "口  [kuči]", back: "ústa" },
+{ front: "腰  [koši]", back: "pas" },
+{ front: "お腹  [onaka]", back: "břicho" },
+{ front: "膝  [hiza]", back: "koleno" },
+{ front: "ふくらはぎ  [fukurahagi]", back: "lýtko" },
+{ front: "手首  [tekubi]", back: "zápěstí" },
+{ front: "足首  [ašikubi]", back: "kotník" },
+{ front: "肩甲骨  [kenkókocu]", back: "lopatka" },
+{ front: "背中  [senaka]", back: "záda" },
+{ front: "二の腕  [nino ude]", back: "paže" },
+{ front: "背骨  [sebone]", back: "páteř" },
+{ front: "肘  [hidži]", back: "loket" },
+{ front: "ひげ  [hige]", back: "vousy" },
+{ front: "手の指  [te no jubi]", back: "prst (na ruce)" },
+{ front: "もも  [momo]", back: "stehno" },
+{ front: "足  [aši]", back: "noha" },
+{ front: "踵  [kakato]", back: "pata" },
+{ front: "足裏  [aši ura]", back: "chodidlo (spodní část)" },
+{ front: "頭部  [tóbu]", back: "obličej" },
+{ front: "つま先  [cumasaki]", back: "prst (na noze)" },
+{ front: "耳  [mimi]", back: "ucho" },
+{ front: "髪の毛  [kaminoke]", back: "vlasy" },
+{ front: "目  [me]", back: "oko" },
+{ front: "鼻  [hana]", back: "nos" },
+    ];
+
+    var flashcards8 = [
+{ front: "tělo", back: "体  [karada]" },
+{ front: "ruka", back: "手  [te]" },
+{ front: "hlava", back: "頭  [atama]" },
+{ front: "krk", back: "首  [kubi]" },
+{ front: "rameno", back: "肩  [kata]" },
+{ front: "prsa", back: "胸  [mune]" },
+{ front: "ústa", back: "口  [kuči]" },
+{ front: "pas", back: "腰  [koši]" },
+{ front: "břicho", back: "お腹  [onaka]" },
+{ front: "koleno", back: "膝  [hiza]" },
+{ front: "lýtko", back: "ふくらはぎ  [fukurahagi]" },
+{ front: "zápěstí", back: "手首  [tekubi]" },
+{ front: "kotník", back: "足首  [ašikubi]" },
+{ front: "lopatka", back: "肩甲骨  [kenkókocu]" },
+{ front: "záda", back: "背中  [senaka]" },
+{ front: "paže", back: "二の腕  [nino ude]" },
+{ front: "páteř", back: "背骨  [sebone]" },
+{ front: "loket", back: "肘  [hidži]" },
+{ front: "vousy", back: "ひげ  [hige]" },
+{ front: "prst (na ruce)", back: "手の指  [te no jubi]" },
+{ front: "stehno", back: "もも  [momo]" },
+{ front: "noha", back: "足  [aši]" },
+{ front: "pata", back: "踵  [kakato]" },
+{ front: "chodidlo (spodní část)", back: "足裏  [aši ura]" },
+{ front: "obličej", back: "頭部  [tóbu]" },
+{ front: "prst (na noze)", back: "つま先  [cumasaki]" },
+{ front: "ucho", back: "耳  [mimi]" },
+{ front: "vlasy", back: "髪の毛  [kaminoke]" },
+{ front: "oko", back: "目  [me]" },
+{ front: "nos", back: "鼻  [hana]" },
+    ];
+
+    var flashcards9 = [
+{ front: "服  [fuku]", back: "oblečení" },
+{ front: "下着  [šitagi]", back: "spodní prádlo" },
+{ front: "履物  [hakimono]", back: "obuv" },
+{ front: "シャツ  [šacu]", back: "košile" },
+{ front: "ブラウス  [burausu]", back: "halenka" },
+{ front: "Tシャツ  [tíšacu]", back: "tričko" },
+{ front: "ズボン  [dzubon]", back: "kalhoty" },
+{ front: "ショートパンツ  [šóto pancu]", back: "šortky" },
+{ front: "スカート  [sukáto]", back: "sukně" },
+{ front: "ドレス  [doresu]", back: "šaty" },
+{ front: "コート  [kóto]", back: "bunda" },
+{ front: "セーター  [sétá]", back: "svetr" },
+{ front: "ジャケット  [džaketto]", back: "sako" },
+{ front: "スーツ  [súcu]", back: "oblek (pánský)" },
+{ front: "ドレス  [doresu]", back: "kostým (dámský)" },
+{ front: "ガウン  [gaun]", back: "župan" },
+{ front: "パジャマ  [padžama]", back: "pyžamo" },
+{ front: "ネグリジェ  [neguridže]", back: "noční košile" },
+{ front: "トランクス  [torankusu]", back: "boxerky/trenky" },
+{ front: "パンティー  [pantí]", back: "kalhotky" },
+{ front: "ブラジャー  [buradžá]", back: "podprsenka" },
+{ front: "靴下  [kucušita]", back: "ponožky" },
+{ front: "ストッキング  [sutokkingu]", back: "punčochy" },
+{ front: "帽子  [bóši]", back: "čepice" },
+{ front: "マフラー  [mafurá]", back: "šála" },
+{ front: "手袋  [tebukuro]", back: "rukavice" },
+{ front: "靴  [kucu]", back: "boty" },
+{ front: "ハイヒール  [haihíru]", back: "lodičky" },
+{ front: "ハンドバッグ  [handobaggu]", back: "kabelka" },
+{ front: "ネクタイ  [nekutai]", back: "kravata" },
+    ];
+    var flashcards10 = [
+{ front: "oblečení", back: "服  [fuku]" },
+{ front: "spodní prádlo", back: "下着  [šitagi]" },
+{ front: "obuv", back: "履物  [hakimono]" },
+{ front: "košile", back: "シャツ  [šacu]" },
+{ front: "halenka", back: "ブラウス  [burausu]" },
+{ front: "tričko", back: "Tシャツ  [tíšacu]" },
+{ front: "kalhoty", back: "ズボン  [dzubon]" },
+{ front: "šortky", back: "ショートパンツ  [šóto pancu]" },
+{ front: "sukně", back: "スカート  [sukáto]" },
+{ front: "šaty", back: "ドレス  [doresu]" },
+{ front: "bunda", back: "コート  [kóto]" },
+{ front: "svetr", back: "セーター  [sétá]" },
+{ front: "sako", back: "ジャケット  [džaketto]" },
+{ front: "oblek (pánský)", back: "スーツ  [súcu]" },
+{ front: "kostým (dámský)", back: "ドレス  [doresu]" },
+{ front: "župan", back: "ガウン  [gaun]" },
+{ front: "pyžamo", back: "パジャマ  [padžama]" },
+{ front: "noční košile", back: "ネグリジェ  [neguridže]" },
+{ front: "boxerky/trenky", back: "トランクス  [torankusu]" },
+{ front: "kalhotky", back: "パンティー  [pantí]" },
+{ front: "podprsenka", back: "ブラジャー  [buradžá]" },
+{ front: "ponožky", back: "靴下  [kucušita]" },
+{ front: "punčochy", back: "ストッキング  [sutokkingu]" },
+{ front: "čepice", back: "帽子  [bóši]" },
+{ front: "šála", back: "マフラー  [mafurá]" },
+{ front: "rukavice", back: "手袋  [tebukuro]" },
+{ front: "boty", back: "靴  [kucu]" },
+{ front: "lodičky", back: "ハイヒール  [haihíru]" },
+{ front: "kabelka", back: "ハンドバッグ  [handobaggu]" },
+{ front: "kravata", back: "ネクタイ  [nekutai]" },
+    ];
+    var flashcards11 = [
+{ front: "職業  [šokugjó]", back: "profese" },
+{ front: "パン屋  [pan ja]", back: "pekař" },
+{ front: "肉屋  [nikuja]", back: "řezník" },
+{ front: "機械工  [kikaikó]", back: "soustružník" },
+{ front: "パイロット  [pairotto]", back: "pilot" },
+{ front: "溶接屋  [jósecuja]", back: "svářeč" },
+{ front: "レンガ職人  [renga šokunin]", back: "zedník" },
+{ front: "運転手  [untenšu]", back: "řidič" },
+{ front: "美容師  [bijóši]", back: "kadeřník/kadeřnice" },
+{ front: "デザイナー  [dezainá]", back: "konstruktér/ka" },
+{ front: "清掃員  [sésóin]", back: "uklízečka" },
+{ front: "配管工  [haikankó]", back: "instalatér" },
+{ front: "写真屋  [šašin ja]", back: "fotograf/ka" },
+{ front: "大工  [daiku]", back: "tesař" },
+{ front: "新聞記者  [šimbun kiša]", back: "novinář/ka" },
+{ front: "画家  [gaka]", back: "malíř" },
+{ front: "車掌  [šašó]", back: "průvodčí" },
+{ front: "電気技師  [denki giši]", back: "elektrikář" },
+{ front: "メデル  [moderu]", back: "model/ka" },
+{ front: "公務員  [kómuin]", back: "úředník/úřednice" },
+{ front: "警察官  [késacukan]", back: "policista" },
+{ front: "自動車修理工  [džidóša šurikó]", back: "automechanik" },
+{ front: "仕立て屋  [šitateja]", back: "krejčí/krejčová" },
+{ front: "スチュワーデス  [sučuwádesu]", back: "letuška" },
+{ front: "獣医  [džúi]", back: "zvěrolékař/ka" },
+{ front: "レジの人  [redži no hito]", back: "pokladní" },
+{ front: "ウェイター  [weitá]", back: "číšník" },
+{ front: "先生  [sensé]", back: "učitelka" },
+{ front: "医者  [iša]", back: "lékař" },
+{ front: "看護師  [kangoši]", back: "zdravotní sestra" },
+    ];
+    var flashcards12 = [
+{ front: "profese", back: "職業  [šokugjó]" },
+{ front: "pekař", back: "パン屋  [pan ja]" },
+{ front: "řezník", back: "肉屋  [nikuja]" },
+{ front: "soustružník", back: "機械工  [kikaikó]" },
+{ front: "pilot", back: "パイロット  [pairotto]" },
+{ front: "svářeč", back: "溶接屋  [jósecuja]" },
+{ front: "zedník", back: "レンガ職人  [renga šokunin]" },
+{ front: "řidič", back: "運転手  [untenšu]" },
+{ front: "kadeřník/kadeřnice", back: "美容師  [bijóši]" },
+{ front: "konstruktér/ka", back: "デザイナー  [dezainá]" },
+{ front: "uklízečka", back: "清掃員  [sésóin]" },
+{ front: "instalatér", back: "配管工  [haikankó]" },
+{ front: "fotograf/ka", back: "写真屋  [šašin ja]" },
+{ front: "tesař", back: "大工  [daiku]" },
+{ front: "novinář/ka", back: "新聞記者  [šimbun kiša]" },
+{ front: "malíř", back: "画家  [gaka]" },
+{ front: "průvodčí", back: "車掌  [šašó]" },
+{ front: "elektrikář", back: "電気技師  [denki giši]" },
+{ front: "model/ka", back: "メデル  [moderu]" },
+{ front: "úředník/úřednice", back: "公務員  [kómuin]" },
+{ front: "policista", back: "警察官  [késacukan]" },
+{ front: "automechanik", back: "自動車修理工  [džidóša šurikó]" },
+{ front: "krejčí/krejčová", back: "仕立て屋  [šitateja]" },
+{ front: "letuška", back: "スチュワーデス  [sučuwádesu]" },
+{ front: "zvěrolékař/ka", back: "獣医  [džúi]" },
+{ front: "pokladní", back: "レジの人  [redži no hito]" },
+{ front: "číšník", back: "ウェイター  [weitá]" },
+{ front: "učitelka", back: "先生  [sensé]" },
+{ front: "lékař", back: "医者  [iša]" },
+{ front: "zdravotní sestra", back: "看護師  [kangoši]" },
+    ];
+    var flashcards13 = [
+{ front: "家族  [kazoku]", back: "rodina" },
+{ front: "おばあさん  [obásan]", back: "babička" },
+{ front: "旦那さん  [dannasan]", back: "manžel" },
+{ front: "おじいさん  [odžísan]", back: "dědeček" },
+{ front: "奥さん  [okusan]", back: "manželka" },
+{ front: "夫婦  [fúfu]", back: "manželé" },
+{ front: "お父さん  [otósan]", back: "tatínek" },
+{ front: "両親  [rjóšin]", back: "rodiče" },
+{ front: "お母さん  [okásan]", back: "maminka" },
+{ front: "おばさん  [obasan]", back: "teta" },
+{ front: "おじさん  [odžisan]", back: "strýc" },
+{ front: "弟  [otóto]", back: "bratr mladší" },
+{ front: "姉  [ane]", back: "sestra starší" },
+{ front: "いとこ  [itoko]", back: "bratranec" },
+{ front: "代父母  [daičičihaha]", back: "kmotr" },
+{ front: "新婦  [šimpu]", back: "nevěsta" },
+{ front: "新郎  [šinró]", back: "ženich" },
+{ front: "兄  [ani]", back: "bratr starší" },
+{ front: "妹  [imóto]", back: "sestra mladší" },
+{ front: "赤ちゃん  [akačan]", back: "kojenec" },
+{ front: "幼児  [jódži]", back: "batole" },
+{ front: "双子  [futago]", back: "dvojčata" },
+{ front: "息子 (さん)  [musuko (san)]", back: "syn" },
+{ front: "娘  (さん)  [musume (san)]", back: "dcera" },
+{ front: "孫  [mago]", back: "vnuk, vnučka" },
+{ front: "親族  [šinzoku]", back: "příbuzný" },
+{ front: "姪  [mé]", back: "neteř" },
+{ front: "姉 妹  [šimai]", back: "sestry" },
+{ front: "兄弟  [kjódai]", back: "bratři" },
+{ front: "ともだち  [tomodači]", back: "přítel" },
+    ];
+    var flashcards14 = [
+{ front: "rodina", back: "家族  [kazoku]" },
+{ front: "babička", back: "おばあさん  [obásan]" },
+{ front: "manžel", back: "旦那さん  [dannasan]" },
+{ front: "dědeček", back: "おじいさん  [odžísan]" },
+{ front: "manželka", back: "奥さん  [okusan]" },
+{ front: "manželé", back: "夫婦  [fúfu]" },
+{ front: "tatínek", back: "お父さん  [otósan]" },
+{ front: "rodiče", back: "両親  [rjóšin]" },
+{ front: "maminka", back: "お母さん  [okásan]" },
+{ front: "teta", back: "おばさん  [obasan]" },
+{ front: "strýc", back: "おじさん  [odžisan]" },
+{ front: "bratr mladší", back: "弟  [otóto]" },
+{ front: "sestra starší", back: "姉  [ane]" },
+{ front: "bratranec", back: "いとこ  [itoko]" },
+{ front: "kmotr", back: "代父母  [daičičihaha]" },
+{ front: "nevěsta", back: "新婦  [šimpu]" },
+{ front: "ženich", back: "新郎  [šinró]" },
+{ front: "bratr starší", back: "兄  [ani]" },
+{ front: "sestra mladší", back: "妹  [imóto]" },
+{ front: "kojenec", back: "赤ちゃん  [akačan]" },
+{ front: "batole", back: "幼児  [jódži]" },
+{ front: "dvojčata", back: "双子  [futago]" },
+{ front: "syn", back: "息子 (さん)  [musuko (san)]" },
+{ front: "dcera", back: "娘  (さん)  [musume (san)]" },
+{ front: "vnuk, vnučka", back: "孫  [mago]" },
+{ front: "příbuzný", back: "親族  [šinzoku]" },
+{ front: "neteř", back: "姪  [mé]" },
+{ front: "sestry", back: "姉 妹  [šimai]" },
+{ front: "bratři", back: "兄弟  [kjódai]" },
+{ front: "přítel", back: "ともだち  [tomodači]" },
+    ];    
+    var flashcards15 = [
+{ front: "オウム  [ómu]", back: "papoušek" },
+{ front: "キリン  [kirin]", back: "žirafa" },
+{ front: "サル  [saru]", back: "opice" },
+{ front: "ヘビ  [hebi]", back: "had" },
+{ front: "ゾウ  [zó]", back: "slon" },
+{ front: "シマウマ  [šimauma]", back: "zebra" },
+{ front: "サイ  [sai]", back: "nosorožec" },
+{ front: "カンガルー  [kangarú]", back: "klokan" },
+{ front: "トラ  [tora]", back: "tygr" },
+{ front: "ライオン  [raion]", back: "lev" },
+{ front: "カバ  [kaba]", back: "hroch" },
+{ front: "リス  [risu]", back: "veverka" },
+{ front: "カメ  [kame]", back: "želva" },
+{ front: "シロクマ  [širokuma]", back: "lední medvěd" },
+{ front: "ラクダ  [rakuda]", back: "velbloud" },
+{ front: "オオカミ  [ókami]", back: "vlk" },
+{ front: "シカ  [šika]", back: "jelen" },
+{ front: "キツネ  [kicune]", back: "liška" },
+{ front: "野ウサギ  [no usagi]", back: "zajíc" },
+{ front: "イルカ  [iruka]", back: "delfín" },
+{ front: "クジラ  [kudžira]", back: "velryba" },
+{ front: "ハリネズミ  [harinedzumi]", back: "ježek" },
+{ front: "タコ  [tako]", back: "chobotnice" },
+{ front: "ネズミ  [nedzumi]", back: "myš" },
+{ front: "ペンギン  [pengin]", back: "tučňák" },
+{ front: "サメ  [same]", back: "žralok" },
+{ front: "馬  [uma]", back: "kůň" },
+{ front: "山羊  [jagi]", back: "koza" },
+{ front: "牛  [uši]", back: "kráva" },
+{ front: "羊  [hicudži]", back: "ovce" },
+{ front: "豚  [buta]", back: "prase" },
+{ front: "猫  [neko]", back: "kočka" },
+{ front: "犬  [inu]", back: "pes" },
+{ front: "雄鶏  [ondori]", back: "kohout" },
+{ front: "雌鳥  [mendori]", back: "slepice" },
+{ front: "鳩  [hato]", back: "holub" },
+{ front: "ガチョウ  [gačó]", back: "husa" },
+{ front: "鴨  [kamo]", back: "kachna" },
+    ];
+    var flashcards16 = [
+{ front: "papoušek", back: "オウム  [ómu]" },
+{ front: "žirafa", back: "キリン  [kirin]" },
+{ front: "opice", back: "サル  [saru]" },
+{ front: "had", back: "ヘビ  [hebi]" },
+{ front: "slon", back: "ゾウ  [zó]" },
+{ front: "zebra", back: "シマウマ  [šimauma]" },
+{ front: "nosorožec", back: "サイ  [sai]" },
+{ front: "klokan", back: "カンガルー  [kangarú]" },
+{ front: "tygr", back: "トラ  [tora]" },
+{ front: "lev", back: "ライオン  [raion]" },
+{ front: "hroch", back: "カバ  [kaba]" },
+{ front: "veverka", back: "リス  [risu]" },
+{ front: "želva", back: "カメ  [kame]" },
+{ front: "lední medvěd", back: "シロクマ  [širokuma]" },
+{ front: "velbloud", back: "ラクダ  [rakuda]" },
+{ front: "vlk", back: "オオカミ  [ókami]" },
+{ front: "jelen", back: "シカ  [šika]" },
+{ front: "liška", back: "キツネ  [kicune]" },
+{ front: "zajíc", back: "野ウサギ  [no usagi]" },
+{ front: "delfín", back: "イルカ  [iruka]" },
+{ front: "velryba", back: "クジラ  [kudžira]" },
+{ front: "ježek", back: "ハリネズミ  [harinedzumi]" },
+{ front: "chobotnice", back: "タコ  [tako]" },
+{ front: "myš", back: "ネズミ  [nedzumi]" },
+{ front: "tučňák", back: "ペンギン  [pengin]" },
+{ front: "žralok", back: "サメ  [same]" },
+{ front: "kůň", back: "馬  [uma]" },
+{ front: "koza", back: "山羊  [jagi]" },
+{ front: "kráva", back: "牛  [uši]" },
+{ front: "ovce", back: "羊  [hicudži]" },
+{ front: "prase", back: "豚  [buta]" },
+{ front: "kočka", back: "猫  [neko]" },
+{ front: "pes", back: "犬  [inu]" },
+{ front: "kohout", back: "雄鶏  [ondori]" },
+{ front: "slepice", back: "雌鳥  [mendori]" },
+{ front: "holub", back: "鳩  [hato]" },
+{ front: "husa", back: "ガチョウ  [gačó]" },
+{ front: "kachna", back: "鴨  [kamo]" },
+    ];    
+    var flashcards17 = [
+{ front: "日  [hi]", back: "den" },
+{ front: "年  [toši]", back: "rok" },
+{ front: "月  [cuki]", back: "měsíc" },
+{ front: "週  [šú]", back: "týden" },
+{ front: "月曜日  [gecujóbi]", back: "pondělí" },
+{ front: "火曜日  [kajóbi]", back: "úterý" },
+{ front: "水曜日  [suijóbi]", back: "středa" },
+{ front: "木曜日  [makujóbi]", back: "čtvrtek" },
+{ front: "金曜日  [kin jóbi]", back: "pátek" },
+{ front: "土曜日  [dojóbi]", back: "sobota" },
+{ front: "日曜日  [ničijóbi]", back: "neděle" },
+{ front: "週末  [šúmacu]", back: "víkend" },
+{ front: "1月  [ičigacu]", back: "leden" },
+{ front: "2月  [nigacu]", back: "únor" },
+{ front: "3月  [sangacu]", back: "březen" },
+{ front: "4月  [šigacu]", back: "duben" },
+{ front: "5月  [gogacu]", back: "květen" },
+{ front: "6月  [rokugacu]", back: "červen" },
+{ front: "7月  [šičigacu]", back: "červenec" },
+{ front: "8月  [hačigacu]", back: "srpen" },
+{ front: "9月  [kugacu]", back: "září" },
+{ front: "10月  [džúgacu]", back: "říjen" },
+{ front: "11月  [džúičigacu]", back: "listopad" },
+{ front: "12月  [džúnigacu]", back: "prosinec" },
+    ];
+    var flashcards18 = [
+{ front: "den", back: "日  [hi]" },
+{ front: "rok", back: "年  [toši]" },
+{ front: "měsíc", back: "月  [cuki]" },
+{ front: "týden", back: "週  [šú]" },
+{ front: "pondělí", back: "月曜日  [gecujóbi]" },
+{ front: "úterý", back: "火曜日  [kajóbi]" },
+{ front: "středa", back: "水曜日  [suijóbi]" },
+{ front: "čtvrtek", back: "木曜日  [makujóbi]" },
+{ front: "pátek", back: "金曜日  [kin jóbi]" },
+{ front: "sobota", back: "土曜日  [dojóbi]" },
+{ front: "neděle", back: "日曜日  [ničijóbi]" },
+{ front: "víkend", back: "週末  [šúmacu]" },
+{ front: "leden", back: "1月  [ičigacu]" },
+{ front: "únor", back: "2月  [nigacu]" },
+{ front: "březen", back: "3月  [sangacu]" },
+{ front: "duben", back: "4月  [šigacu]" },
+{ front: "květen", back: "5月  [gogacu]" },
+{ front: "červen", back: "6月  [rokugacu]" },
+{ front: "červenec", back: "7月  [šičigacu]" },
+{ front: "srpen", back: "8月  [hačigacu]" },
+{ front: "září", back: "9月  [kugacu]" },
+{ front: "říjen", back: "10月  [džúgacu]" },
+{ front: "listopad", back: "11月  [džúičigacu]" },
+{ front: "prosinec", back: "12月  [džúnigacu]" },
+    ];    
+    var flashcards19 = [
+{ front: "スープ  [súpu]", back: "polévka" },
+{ front: "ソーセージ  [sósédži]", back: "klobása" },
+{ front: "鶏  [niwatori]", back: "kuře" },
+{ front: "卵  [tamago]", back: "vejce" },
+{ front: "鴨  [kamo]", back: "kachna" },
+{ front: "チーズ  [čidzu]", back: "sýr" },
+{ front: "パン  [pan]", back: "chleb" },
+{ front: "ミックスサラダ  [mikkusu sarada]", back: "míchaný salát" },
+{ front: "アイスクリーム  [aisukurímu]", back: "zmrzlina" },
+{ front: "パスタ  [pasuta]", back: "těstoviny" },
+{ front: "ご飯  [gohan]", back: "rýže" },
+{ front: "ピザ  [piza]", back: "pizza" },
+{ front: "紅茶  [kóča]", back: "černý čaj" },
+{ front: "茶  [ča]", back: "zelený čaj" },
+{ front: "水  [midzu]", back: "voda" },
+{ front: "コーヒー  [kóhí]", back: "káva" },
+{ front: "ミルク  [miruku]", back: "mléko" },
+{ front: "ワイン  [wain]", back: "víno" },
+{ front: "ビール  [bíru]", back: "pivo" },
+{ front: "ジュース  [džúsu]", back: "džus" },
+{ front: "ミネラルウォーター  [mineraru wótá]", back: "minerálka" },
+{ front: "レモネード  [remonédo]", back: "limonáda" },
+    ];
+    var flashcards20 = [
+{ front: "polévka", back: "スープ  [súpu]" },
+{ front: "klobása", back: "ソーセージ  [sósédži]" },
+{ front: "kuře", back: "鶏  [niwatori]" },
+{ front: "vejce", back: "卵  [tamago]" },
+{ front: "kachna", back: "鴨  [kamo]" },
+{ front: "sýr", back: "チーズ  [čidzu]" },
+{ front: "chleb", back: "パン  [pan]" },
+{ front: "míchaný salát", back: "ミックスサラダ  [mikkusu sarada]" },
+{ front: "zmrzlina", back: "アイスクリーム  [aisukurímu]" },
+{ front: "těstoviny", back: "パスタ  [pasuta]" },
+{ front: "rýže", back: "ご飯  [gohan]" },
+{ front: "pizza", back: "ピザ  [piza]" },
+{ front: "černý čaj", back: "紅茶  [kóča]" },
+{ front: "zelený čaj", back: "茶  [ča]" },
+{ front: "voda", back: "水  [midzu]" },
+{ front: "káva", back: "コーヒー  [kóhí]" },
+{ front: "mléko", back: "ミルク  [miruku]" },
+{ front: "víno", back: "ワイン  [wain]" },
+{ front: "pivo", back: "ビール  [bíru]" },
+{ front: "džus", back: "ジュース  [džúsu]" },
+{ front: "minerálka", back: "ミネラルウォーター  [mineraru wótá]" },
+{ front: "limonáda", back: "レモネード  [remonédo]" },
+    ];    
+    var flashcards21 = [
+{ front: "飛行機  [hikóki]", back: "letadlo" },
+{ front: "ヘリコプター  [herikoputá]", back: "helikoptéra" },
+{ front: "風船  [fúsen]", back: "balón" },
+{ front: "船  [fune]", back: "loď" },
+{ front: "トロリーバス  [tororíbasu]", back: "trolejbus" },
+{ front: "バス  [basu]", back: "autobus" },
+{ front: "帆船  [hansen]", back: "plachetnice" },
+{ front: "潜水艦  [sensuikan]", back: "ponorka" },
+{ front: "トラック  [torakku]", back: "nákladní auto" },
+{ front: "オートバイ  [ótobai]", back: "motocykl" },
+{ front: "自動車  [džidóša]", back: "auto" },
+{ front: "タクシー  [takuší]", back: "taxi" },
+{ front: "市電  [šiden]", back: "tramvaj" },
+{ front: "列車  [rešša]", back: "vlak" },
+{ front: "新幹線  [šinkansen]", back: "šinkansen" },
+    ];
+    var flashcards22 = [
+{ front: "letadlo", back: "飛行機  [hikóki]" },
+{ front: "helikoptéra", back: "ヘリコプター  [herikoputá]" },
+{ front: "balón", back: "風船  [fúsen]" },
+{ front: "loď", back: "船  [fune]" },
+{ front: "trolejbus", back: "トロリーバス  [tororíbasu]" },
+{ front: "autobus", back: "バス  [basu]" },
+{ front: "plachetnice", back: "帆船  [hansen]" },
+{ front: "ponorka", back: "潜水艦  [sensuikan]" },
+{ front: "nákladní auto", back: "トラック  [torakku]" },
+{ front: "motocykl", back: "オートバイ  [ótobai]" },
+{ front: "auto", back: "自動車  [džidóša]" },
+{ front: "taxi", back: "タクシー  [takuší]" },
+{ front: "tramvaj", back: "市電  [šiden]" },
+{ front: "vlak", back: "列車  [rešša]" },
+{ front: "šinkansen", back: "新幹線  [šinkansen]" },
+    ];    
+    var flashcards23 = [
+{ front: "公園  [kóen]", back: "park" },
+{ front: "広場  [hiroba]", back: "náměstí" },
+{ front: "店  [mise]", back: "obchod" },
+{ front: "銀行  [ginkó]", back: "banka" },
+{ front: "病院  [bjóin]", back: "nemocnice" },
+{ front: "学校  [gakkó]", back: "škola" },
+{ front: "薬局  [jakkjoku]", back: "lékárna" },
+{ front: "ホテル  [hoteru]", back: "hotel" },
+{ front: "喫茶店  [kissaten]", back: "kavárna" },
+{ front: "映画館  [égakan]", back: "kino" },
+{ front: "役所  [jakušo]", back: "radnice" },
+{ front: "駅  [eki]", back: "nádraží" },
+{ front: "教会  [kjókai]", back: "kostel" },
+{ front: "寺  [tera]", back: "chrám" },
+{ front: "神社  [džindža]", back: "svatyně" },
+{ front: "郵便局  [júbinkjoku]", back: "pošta" },
+    ];
+    var flashcards24 = [
+{ front: "park", back: "公園  [kóen]" },
+{ front: "náměstí", back: "広場  [hiroba]" },
+{ front: "obchod", back: "店  [mise]" },
+{ front: "banka", back: "銀行  [ginkó]" },
+{ front: "nemocnice", back: "病院  [bjóin]" },
+{ front: "škola", back: "学校  [gakkó]" },
+{ front: "lékárna", back: "薬局  [jakkjoku]" },
+{ front: "hotel", back: "ホテル  [hoteru]" },
+{ front: "kavárna", back: "喫茶店  [kissaten]" },
+{ front: "kino", back: "映画館  [égakan]" },
+{ front: "radnice", back: "役所  [jakušo]" },
+{ front: "nádraží", back: "駅  [eki]" },
+{ front: "kostel", back: "教会  [kjókai]" },
+{ front: "chrám", back: "寺  [tera]" },
+{ front: "svatyně", back: "神社  [džindža]" },
+{ front: "pošta", back: "郵便局  [júbinkjoku]" },
+    ];    
+    var flashcards25 = [
+{ front: "宇宙  [učú]", back: "Vesmír" },
+{ front: "水星  [suisei]", back: "Merkur" },
+{ front: "金星  [kinsei]", back: "Venuše" },
+{ front: "地球  [čikjú]", back: "Země" },
+{ front: "月  [cuki]", back: "Měsíc" },
+{ front: "火星  [kasei]", back: "Mars" },
+{ front: "木星  [mokusei]", back: "Jupiter" },
+{ front: "土星  [dosei]", back: "Saturn" },
+{ front: "天王星  [tennósei]", back: "Uran" },
+{ front: "海王星  [kaiósei]", back: "Neptun" },
+{ front: "冥王星  [meiósei]", back: "Pluto" },
+{ front: "太陽  [taijó]", back: "Slunce" },
+{ front: "太陽系  [taijókei]", back: "Sluneční soustava" },
+{ front: "小惑星  [šówakusei]", back: "Asteroid" },
+{ front: "ブラックホール  [burakkuhóru]", back: "Černá díra" },
+{ front: "超新星  [čóšinsei]", back: "Supernova" },
+{ front: "銀河  [ginga]", back: "Galaxie" },
+{ front: "ロケット  [roketto]", back: "raketa" },
+{ front: "宇宙飛行士  [učútansaki]", back: "astronaut" },
+{ front: "天文台  [tenmondai]", back: "observatoř" },
+    ];
+    var flashcards26 = [
+{ front: "Vesmír", back: "宇宙  [učú]" },
+{ front: "Merkur", back: "水星  [suisei]" },
+{ front: "Venuše", back: "金星  [kinsei]" },
+{ front: "Země", back: "地球  [čikjú]" },
+{ front: "Měsíc", back: "月  [cuki]" },
+{ front: "Mars", back: "火星  [kasei]" },
+{ front: "Jupiter", back: "木星  [mokusei]" },
+{ front: "Saturn", back: "土星  [dosei]" },
+{ front: "Uran", back: "天王星  [tennósei]" },
+{ front: "Neptun", back: "海王星  [kaiósei]" },
+{ front: "Pluto", back: "冥王星  [meiósei]" },
+{ front: "Slunce", back: "太陽  [taijó]" },
+{ front: "Sluneční soustava", back: "太陽系  [taijókei]" },
+{ front: "Asteroid", back: "小惑星  [šówakusei]" },
+{ front: "Černá díra", back: "ブラックホール  [burakkuhóru]" },
+{ front: "Supernova", back: "超新星  [čóšinsei]" },
+{ front: "Galaxie", back: "銀河  [ginga]" },
+{ front: "raketa", back: "ロケット  [roketto]" },
+{ front: "astronaut", back: "宇宙飛行士  [učútansaki]" },
+{ front: "observatoř", back: "天文台  [tenmondai]" },
+    ];    
+    var flashcards27 = [
+{ front: "欧州連合  [óšúrengó ]", back: "Evropská unie" },
+{ front: "チェコ  [čeko]", back: "Česká republika" },
+{ front: "ドイツ  [doicu]", back: "Německo " },
+{ front: "オーストリア  [ósutoria]", back: "Rakousko " },
+{ front: "スロバキア  [surobakia]", back: "Slovensko " },
+{ front: "ポーランド  [pórando]", back: "Polsko " },
+{ front: "イギリス  [igirisu]", back: "Velká Británie " },
+{ front: "フランス  [furansu]", back: "Francie " },
+{ front: "イタリア  [itaria]", back: "Itálie " },
+{ front: "ギリシャ  [giriša]", back: "Řecko " },
+{ front: "ベルギー  [berugí]", back: "Belgie " },
+{ front: "デンマーク  [denmáku]", back: "Dánsko " },
+{ front: "エストニア  [esutonia]", back: "Estonsko " },
+{ front: "フィンランド  [finrando]", back: "Finsko " },
+{ front: "クロアチア  [kuroačia]", back: "Chorvatsko " },
+{ front: "リトアニア  [ritoania]", back: "Litva " },
+{ front: "ラトビア  [ratobia]", back: "Lotyšsko " },
+{ front: "ルクセンブルク  [rukusenburuku]", back: "Lucembursko " },
+{ front: "ハンガリー  [hangarí]", back: "Maďarsko " },
+{ front: "スペイン  [supein]", back: "Španělsko " },
+    ];
+    var flashcards28 = [
+{ front: "Evropská unie", back: "欧州連合  [óšúrengó ]" },
+{ front: "Česká republika", back: "チェコ  [čeko]" },
+{ front: "Německo ", back: "ドイツ  [doicu]" },
+{ front: "Rakousko ", back: "オーストリア  [ósutoria]" },
+{ front: "Slovensko ", back: "スロバキア  [surobakia]" },
+{ front: "Polsko ", back: "ポーランド  [pórando]" },
+{ front: "Velká Británie ", back: "イギリス  [igirisu]" },
+{ front: "Francie ", back: "フランス  [furansu]" },
+{ front: "Itálie ", back: "イタリア  [itaria]" },
+{ front: "Řecko ", back: "ギリシャ  [giriša]" },
+{ front: "Belgie ", back: "ベルギー  [berugí]" },
+{ front: "Dánsko ", back: "デンマーク  [denmáku]" },
+{ front: "Estonsko ", back: "エストニア  [esutonia]" },
+{ front: "Finsko ", back: "フィンランド  [finrando]" },
+{ front: "Chorvatsko ", back: "クロアチア  [kuroačia]" },
+{ front: "Litva ", back: "リトアニア  [ritoania]" },
+{ front: "Lotyšsko ", back: "ラトビア  [ratobia]" },
+{ front: "Lucembursko ", back: "ルクセンブルク  [rukusenburuku]" },
+{ front: "Maďarsko ", back: "ハンガリー  [hangarí]" },
+{ front: "Španělsko ", back: "スペイン  [supein]" },
+    ];    
+    var flashcards29 = [
+{ front: "サッカー  [sakká]", back: "fotbal" },
+{ front: "ホッケー  [hokké]", back: "hokej" },
+{ front: "バスケットボール  [basukettobóru]", back: "basketbal" },
+{ front: "フィギュアスケート  [figjua sukéto]", back: "krasobruslení" },
+{ front: "ロック クライミング  [rokku kuraimingu]", back: "horolezectví" },
+{ front: "ステイック  [sutikku]", back: "hokejka" },
+    ];
+    var flashcards30 = [
+{ front: "fotbal", back: "サッカー  [sakká]" },
+{ front: "hokej", back: "ホッケー  [hokké]" },
+{ front: "basketbal", back: "バスケットボール  [basukettobóru]" },
+{ front: "krasobruslení", back: "フィギュアスケート  [figjua sukéto]" },
+{ front: "horolezectví", back: "ロック クライミング  [rokku kuraimingu]" },
+{ front: "hokejka", back: "ステイック  [sutikku]" },
+    ];    
+    var flashcards31 = [
+{ front: "三角形  [sankakké]", back: "trojúhelník" },
+{ front: "楕円  [daen]", back: "elipsa" },
+{ front: "円  [en]", back: "kruh" },
+{ front: "正方形  [séhóké]", back: "čtverec" },
+{ front: "ひし形  [hišigata]", back: "kosočtverec" },
+{ front: "長方形  [čóhóké]", back: "obdélník" },
+{ front: "球  [kjú]", back: "koule" },
+{ front: "立方体  [rippótai]", back: "krychle" },
+{ front: "円柱  [enčú]", back: "válec" },
+{ front: "四角すい  [šikakusui]", back: "jehlan" },
+{ front: "紺の  [kan no]", back: "tmavě modrý" },
+{ front: "ピンクの  [pinkuno]", back: "růžový" },
+{ front: "紫の  [murasakino]", back: "fialový" },
+{ front: "茶色い  [čairoi]", back: "hnědý" },
+{ front: "黄色い  [kíroi]", back: "žlutý" },
+{ front: "オレンジの  [orendžino]", back: "oranžový" },
+{ front: "黒い  [kuroi]", back: "černý" },
+{ front: "白い  [široi]", back: "bílý" },
+{ front: "灰色の  [hai irono]", back: "šedý" },
+{ front: "緑の  [midorino]", back: "zelený" },
+{ front: "赤い  [akai]", back: "červený" },
+{ front: "水色の  [midzu irono]", back: "světle modrý" },
+    ];
+    var flashcards32 = [
+{ front: "trojúhelník", back: "三角形  [sankakké]" },
+{ front: "elipsa", back: "楕円  [daen]" },
+{ front: "kruh", back: "円  [en]" },
+{ front: "čtverec", back: "正方形  [séhóké]" },
+{ front: "kosočtverec", back: "ひし形  [hišigata]" },
+{ front: "obdélník", back: "長方形  [čóhóké]" },
+{ front: "koule", back: "球  [kjú]" },
+{ front: "krychle", back: "立方体  [rippótai]" },
+{ front: "válec", back: "円柱  [enčú]" },
+{ front: "jehlan", back: "四角すい  [šikakusui]" },
+{ front: "tmavě modrý", back: "紺の  [kan no]" },
+{ front: "růžový", back: "ピンクの  [pinkuno]" },
+{ front: "fialový", back: "紫の  [murasakino]" },
+{ front: "hnědý", back: "茶色い  [čairoi]" },
+{ front: "žlutý", back: "黄色い  [kíroi]" },
+{ front: "oranžový", back: "オレンジの  [orendžino]" },
+{ front: "černý", back: "黒い  [kuroi]" },
+{ front: "bílý", back: "白い  [široi]" },
+{ front: "šedý", back: "灰色の  [hai irono]" },
+{ front: "zelený", back: "緑の  [midorino]" },
+{ front: "červený", back: "赤い  [akai]" },
+{ front: "světle modrý", back: "水色の  [midzu irono]" },
+    ];    
+    var flashcards33 = [
+      // flashcardy kódu 9...
+    ];
+    var flashcards34 = [
+      // flashcardy kódu 9...
+    ];     
+
+
+    var currentIndex = 0;
+    var currentCard = document.querySelector(".flashcard");
+    var showFront = true;
+    var currentFlashcards;
+
+    function startFlashcards(set) {
+      if (set === 1) {
+        currentFlashcards = flashcards1;
+        document.getElementById("pageTitle").textContent = "Hiragana JP";
+      } else if (set === 2) {
+        currentFlashcards = flashcards2;
+        document.getElementById("pageTitle").textContent = "Hiragana CZ";
+      } else if (set === 3) {
+        currentFlashcards = flashcards3;
+        document.getElementById("pageTitle").textContent = "Katakana JP";
+      } else if (set === 4) {
+        currentFlashcards = flashcards4;
+        document.getElementById("pageTitle").textContent = "Katakana CZ";
+      } else if (set === 5) {
+        currentFlashcards = flashcards5;
+        document.getElementById("pageTitle").textContent = "Kanji - radikál JP";
+      } else if (set === 6) {
+        currentFlashcards = flashcards6;
+        document.getElementById("pageTitle").textContent = "Kanji - radikál CZ";
+      } else if (set === 7) {
+        currentFlashcards = flashcards7;
+        document.getElementById("pageTitle").textContent = "Lidské tělo JP";
+      } else if (set === 8) {
+        currentFlashcards = flashcards8;
+        document.getElementById("pageTitle").textContent = "Lidské tělo CZ";
+      } else if (set === 9) {
+        currentFlashcards = flashcards9;
+        document.getElementById("pageTitle").textContent = "Oblečení JP";
+      } else if (set === 10) {
+        currentFlashcards = flashcards10;
+        document.getElementById("pageTitle").textContent = "Oblečení CZ";
+      } else if (set === 11) {
+        currentFlashcards = flashcards11;
+        document.getElementById("pageTitle").textContent = "Profese JP";
+      } else if (set === 12) {
+        currentFlashcards = flashcards12;
+        document.getElementById("pageTitle").textContent = "Profese CZ";
+      } else if (set === 13) {
+        currentFlashcards = flashcards13;
+        document.getElementById("pageTitle").textContent = "Rodina JP";
+      } else if (set === 14) {
+        currentFlashcards = flashcards14;
+        document.getElementById("pageTitle").textContent = "Rodina CZ";
+      } else if (set === 15) {
+        currentFlashcards = flashcards15;
+        document.getElementById("pageTitle").textContent = "Zvířata JP";
+      } else if (set === 16) {
+        currentFlashcards = flashcards16;
+        document.getElementById("pageTitle").textContent = "Zvířata CZ";
+      } else if (set === 17) {
+        currentFlashcards = flashcards17;
+        document.getElementById("pageTitle").textContent = "Kalendář JP";
+      } else if (set === 18) {
+        currentFlashcards = flashcards18;
+        document.getElementById("pageTitle").textContent = "Kalendář CZ";
+      } else if (set === 19) {
+        currentFlashcards = flashcards19;
+        document.getElementById("pageTitle").textContent = "Jídlo a pití JP";
+      } else if (set === 20) {
+        currentFlashcards = flashcards20;
+        document.getElementById("pageTitle").textContent = "Jídlo a pití CZ";
+      } else if (set === 21) {
+        currentFlashcards = flashcards21;
+        document.getElementById("pageTitle").textContent = "Doprava JP";
+      } else if (set === 22) {
+        currentFlashcards = flashcards22;
+        document.getElementById("pageTitle").textContent = "Doprava CZ";
+      } else if (set === 23) {
+        currentFlashcards = flashcards23;
+        document.getElementById("pageTitle").textContent = "Město JP";
+      } else if (set === 24) {
+        currentFlashcards = flashcards24;
+        document.getElementById("pageTitle").textContent = "Město CZ";
+      } else if (set === 25) {
+        currentFlashcards = flashcards25;
+        document.getElementById("pageTitle").textContent = "Vesmír JP";
+      } else if (set === 26) {
+        currentFlashcards = flashcards26;
+        document.getElementById("pageTitle").textContent = "Vesmír CZ";
+      } else if (set === 27) {
+        currentFlashcards = flashcards27;
+        document.getElementById("pageTitle").textContent = "Evropská unie JP";
+      } else if (set === 28) {
+        currentFlashcards = flashcards28;
+        document.getElementById("pageTitle").textContent = "Evropská unie CZ";
+      } else if (set === 29) {
+        currentFlashcards = flashcards29;
+        document.getElementById("pageTitle").textContent = "Sport JP";
+      } else if (set === 30) {
+        currentFlashcards = flashcards30;
+        document.getElementById("pageTitle").textContent = "Sport CZ";
+      } else if (set === 31) {
+        currentFlashcards = flashcards31;
+        document.getElementById("pageTitle").textContent = "Tvary a barvy JP";
+      } else if (set === 32) {
+        currentFlashcards = flashcards32;
+        document.getElementById("pageTitle").textContent = "Tvary a barvy CZ";
+      }
+
+
+      currentIndex = 0;
+      showFront = true;
+      shuffleFlashcards(currentFlashcards);
+      displayCard();
+      showFlashcardsPage();
+    }
+
+    function showFlashcardsPage() {
+      document.getElementById("mainPage").style.display = "none";
+      document.getElementById("flashcardsPage").style.display = "block";
+    }
+
+    function showMenu() {
+      document.getElementById("mainPage").style.display = "block";
+      document.getElementById("flashcardsPage").style.display = "none";
+    }
+
+    function displayCard() {
+      var currentFlashcard = currentFlashcards[currentIndex];
+      currentCard.querySelector(".front").textContent = currentFlashcard.front;
+      currentCard.querySelector(".back").textContent = currentFlashcard.back;
+
+      currentCard.querySelector(".front").style.display = showFront && !currentCard.classList.contains("flipped") ? "block" : "none";
+      currentCard.querySelector(".back").style.display = !showFront && currentCard.classList.contains("flipped") ? "block" : "none";
+    }
+
+    function flipCard() {
+      currentCard.classList.toggle("flipped");
+      showFront = !showFront;
+      displayCard();
+    }
+
+    function nextCard() {
+      currentIndex++;
+      if (currentIndex >= currentFlashcards.length) {
+        currentIndex = 0;
+        shuffleFlashcards(currentFlashcards);
+      }
+      showFront = true;
+      currentCard.classList.remove("flipped");
+      displayCard();
+    } 
+
+    function shuffleFlashcards(flashcards) {
+      for (var i = flashcards.length - 1; i > 0; i--) {
+        var j = Math.floor(Math.random() * (i + 1));
+        var temp = flashcards[i];
+        flashcards[i] = flashcards[j];
+        flashcards[j] = temp;
+      }
+    }
+
+    function reloadFlashcards() {
+      shuffleFlashcards(currentFlashcards);
+      displayCard();
+    }
+
+function loadNextFlashcards() {
+  var set;
+  if (currentFlashcards === flashcards1) {
+    set = 2;
+  } else if (currentFlashcards === flashcards2) {
+    set = 1;
+  } else if (currentFlashcards === flashcards3) {
+    set = 4;
+  } else if (currentFlashcards === flashcards4) {
+    set = 3;
+  } else if (currentFlashcards === flashcards5) {
+    set = 6;
+  } else if (currentFlashcards === flashcards6) {
+    set = 5;
+  } else if (currentFlashcards === flashcards7) {
+    set = 8;
+  } else if (currentFlashcards === flashcards8) {
+    set = 7;
+  } else if (currentFlashcards === flashcards9) {
+    set = 10;
+  } else if (currentFlashcards === flashcards10) {
+    set = 9;
+  } else if (currentFlashcards === flashcards11) {
+    set = 12;
+  } else if (currentFlashcards === flashcards12) {
+    set = 11;
+  } else if (currentFlashcards === flashcards13) {
+    set = 14;
+  } else if (currentFlashcards === flashcards14) {
+    set = 13;
+  } else if (currentFlashcards === flashcards15) {
+    set = 16;
+  } else if (currentFlashcards === flashcards16) {
+    set = 15;
+  } else if (currentFlashcards === flashcards17) {
+    set = 18;
+  } else if (currentFlashcards === flashcards18) {
+    set = 17;
+  } else if (currentFlashcards === flashcards19) {
+    set = 20;
+  } else if (currentFlashcards === flashcards20) {
+    set = 19;
+  } else if (currentFlashcards === flashcards21) {
+    set = 22;
+  } else if (currentFlashcards === flashcards22) {
+    set = 21;
+  } else if (currentFlashcards === flashcards23) {
+    set = 24;
+  } else if (currentFlashcards === flashcards24) {
+    set = 23;
+  } else if (currentFlashcards === flashcards25) {
+    set = 26;
+  } else if (currentFlashcards === flashcards26) {
+    set = 25;
+  } else if (currentFlashcards === flashcards27) {
+    set = 28;
+  } else if (currentFlashcards === flashcards28) {
+    set = 27;
+  } else if (currentFlashcards === flashcards29) {
+    set = 30;
+  } else if (currentFlashcards === flashcards30) {
+    set = 29;
+  } else if (currentFlashcards === flashcards31) {
+    set = 32;
+  } else if (currentFlashcards === flashcards32) {
+    set = 31;
+  }
+  startFlashcards(set);
+}
+
+    shuffleFlashcards(flashcards1);
+    shuffleFlashcards(flashcards2);
+    shuffleFlashcards(flashcards3);
+    shuffleFlashcards(flashcards4);
+    shuffleFlashcards(flashcards5);
+    shuffleFlashcards(flashcards6);
+    shuffleFlashcards(flashcards7);
+    shuffleFlashcards(flashcards8);
+    shuffleFlashcards(flashcards9);
+    shuffleFlashcards(flashcards10);
+    shuffleFlashcards(flashcards11);    
+    shuffleFlashcards(flashcards12);    
+    shuffleFlashcards(flashcards13);    
+    shuffleFlashcards(flashcards14);    
+    shuffleFlashcards(flashcards15);    
+    shuffleFlashcards(flashcards16);    
+    shuffleFlashcards(flashcards17);
+    shuffleFlashcards(flashcards18);
+    shuffleFlashcards(flashcards19);    
+    shuffleFlashcards(flashcards20);    
+    shuffleFlashcards(flashcards21);    
+    shuffleFlashcards(flashcards22);        
+    shuffleFlashcards(flashcards23);    
+    shuffleFlashcards(flashcards24);    
+    shuffleFlashcards(flashcards25);    
+    shuffleFlashcards(flashcards26);    
+    shuffleFlashcards(flashcards27);
+    shuffleFlashcards(flashcards28);
+    shuffleFlashcards(flashcards29);    
+    shuffleFlashcards(flashcards30);    
+    shuffleFlashcards(flashcards31);    
+    shuffleFlashcards(flashcards32);
+            
+  </script>
+  <script>
+    // Skripty a logika vaší PWA
+
+    // Funkce pro přidání na domovskou obrazovku
+    function addToHomeScreen() {
+      if ('prompt' in window.navigator) {
+        // Zobrazení promptu pro přidání na domovskou obrazovku
+        window.navigator.prompt();
+      } else {
+        // V prohlížeči není dostupná možnost přidání na domovskou obrazovku
+        alert('Tato funkce není podporována ve vašem prohlížeči.');
+      }
+    }
+  </script>
+  <script>
+    // Registrační kód pro Service Worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/service-worker.js')
+          .then(function(registration) {
+            console.log('Service Worker byl úspěšně zaregistrován:', registration);
+          })
+          .catch(function(error) {
+            console.log('Registrace Service Worker se nezdařila:', error);
+          });
+      });
+    }
+  </script> 
+  <script>
+    // Manifest
+    const manifest = {
+      "name": "Kartičky PWA",
+      "short_name": "KAR PWA",
+      "start_url": "./",
+      "display": "standalone",
+      "background_color": "#ffffff",
+      "theme_color": "#000000",
+      "icons": [
+        {
+          "src": "icon.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        },
+        {
+          "src": "icon.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ]
+    };
+
+    // Převod manifestu na JSON řetězec
+    const manifestString = JSON.stringify(manifest);
+    const manifestBlob = new Blob([manifestString], { type: "application/json" });
+    const manifestUrl = URL.createObjectURL(manifestBlob);
+
+    // Vytvoření elementu pro manifest
+    const link = document.createElement("link");
+    link.rel = "manifest";
+    link.href = manifestUrl;
+
+    // Přidání elementu do hlavičky stránky
+    document.head.appendChild(link);
+  </script>  
+</body>
+</html>

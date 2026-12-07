@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MeasureCAD</title>
+    <!-- Přidání knihovny pro export do PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        :root { --bg: #1e293b; --panel: #334155; --text: #f8fafc; --accent: #3b82f6; --danger: #ef4444; }
+        * { box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 0; display: flex; height: 100vh; background: var(--bg); color: var(--text); overflow: hidden; }
+        
+        /* Layout */
+        #left-panel { width: 320px; background: var(--panel); padding: 15px; display: flex; flex-direction: column; gap: 15px; overflow-y: auto; border-right: 1px solid #0f172a; }
+        #right-panel { width: 350px; background: var(--panel); padding: 15px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; border-left: 1px solid #0f172a; }
+        #canvas-container { flex-grow: 1; display: flex; justify-content: center; align-items: center; overflow: auto; position: relative; background: #0f172a; padding: 20px;}
+        
+        canvas { background: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.8); cursor: crosshair; }
+        
+        /* UI Elements */
+        h2, h3 { margin: 0 0 10px 0; font-size: 16px; color: #94a3b8; text-transform: uppercase; letter-spacing: 1px; }
+        .section { background: rgba(0,0,0,0.2); padding: 10px; border-radius: 6px; }
+        button { background: var(--accent); color: white; border: none; padding: 8px 12px; border-radius: 4px; cursor: pointer; font-weight: bold; width: 100%; margin-bottom: 5px;}
+        button:hover { filter: brightness(1.1); }
+        button.active { background: #10b981; }
+        button.btn-danger { background: var(--danger); }
+        input, select { width: 100%; padding: 8px; margin-bottom: 5px; border-radius: 4px; border: 1px solid #475569; background: #1e293b; color: white; }
+        
+        /* Dimension Manager */
+        .dim-item { background: #1e293b; padding: 10px; border-radius: 4px; margin-bottom: 8px; border-left: 4px solid var(--accent); }
+        .dim-item-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-size: 12px;}
+        .dim-actions { display: flex; gap: 5px; }
+        .dim-actions button { width: auto; padding: 4px 8px; font-size: 12px; margin: 0;}
+        .symbol-bar { display: flex; gap: 2px; margin-bottom: 5px; }
+        .symbol-bar button { padding: 4px; font-size: 14px; background: #475569; }
+
+        .flex-row { display: flex; gap: 10px; margin-bottom: 5px; }
+        .flex-row > * { flex: 1; margin-bottom: 0; }
+        
+        /* Modal for Title Block */
+        #razitko-modal { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--panel); padding: 20px; border-radius: 8px; z-index: 1000; width: 600px; box-shadow: 0 10px 25px rgba(0,0,0,0.5); max-height: 90vh; overflow-y: auto;}
+        #razitko-modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 999; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    </style>
+</head>
+<body>
+
+<!-- LEVÝ PANEL: Nástroje a nastavení -->
+<div id="left-panel">
+    <div class="section">
+        <h2>1. Formát Papíru</h2>
+        <div class="flex-row">
+            <select id="paperSize" onchange="updatePaperSize()">
+                <option value="A5">A5 (148x210 mm)</option>
+                <option value="A4" selected>A4 (210x297 mm)</option>
+                <option value="A3">A3 (297x420 mm)</option>
+                <option value="A2">A2 (420x594 mm)</option>
+                <option value="A1">A1 (594x841 mm)</option>
+                <option value="A0">A0 (841x1189 mm)</option>
+            </select>
+            <select id="paperOrient" onchange="updatePaperSize()">
+                <option value="landscape">Na šířku</option>
+                <option value="portrait">Na výšku</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>2. Obsah a Obrázky</h2>
+        <label style="font-size:12px;">Vložit obrázek na papír:</label>
+        <input type="file" id="imageLoader" accept="image/*">
+        
+        <div id="image-tools" style="display:none; margin-top: 10px; background: #1e293b; padding: 10px; border-radius: 4px;">
+            <h3 style="font-size: 12px;">Úpravy vybraného obrázku</h3>
+            <div class="flex-row">
+                <button onclick="modifySelectedImage('scaleUp')" title="Zvětšit">🔍+</button>
+                <button onclick="modifySelectedImage('scaleDown')" title="Zmenšit">🔍-</button>
+            </div>
+            <div class="flex-row">
+                <button onclick="modifySelectedImage('flipH')" title="Převrátit horizontálně">↔️ Převrátit</button>
+                <button onclick="modifySelectedImage('flipV')" title="Převrátit vertikálně">↕️ Převrátit</button>
+            </div>
+            <button class="btn-danger" onclick="modifySelectedImage('delete')">Smazat obrázek</button>
+        </div>
+    </div>
+
+    <div class="section" id="calibrationControls">
+        <h2>3. Měřítko Papíru</h2>
+        <div class="flex-row">
+            <input type="number" id="knownLength" value="1000" placeholder="Skutečná délka">
+            <select id="unitSelect" onchange="appState.unit = this.value; render(); updateManager();" style="margin-bottom:0;">
+                <option value="mm">mm</option>
+                <option value="cm">cm</option>
+                <option value="m">m</option>
+                <option value="in">palce</option>
+            </select>
+        </div>
+        <button id="btn-calibrate" onclick="setMode('calibrate')">Nastavit podle 2 bodů</button>
+        <div id="cal-status" style="font-size: 12px; color: #10b981; display: none;">Měřítko uloženo!</div>
+    </div>
+
+    <div class="section">
+        <h2>4. Nástroje</h2>
+        <button id="btn-select" onclick="setMode('select')" style="background: #64748b;">Výběr a posun (Obrázky)</button>
+        <button id="btn-dimension" onclick="setMode('dimension')" class="active">Kótování</button>
+        <button id="btn-draw" onclick="setMode('draw')">Volné kreslení</button>
+        <button id="btn-text" onclick="setMode('text')">Vložit text</button>
+        <button id="btn-erase" onclick="setMode('erase')" style="background: #eab308;">Guma (Kresby a texty)</button>
+        
+        <h3 style="margin-top: 10px;">Vlastnosti</h3>
+        <div class="flex-row">
+            <input type="color" id="toolColor" value="#e74c3c" onchange="appState.color = this.value" title="Barva nástroje">
+            <input type="number" id="toolSize" value="2" min="1" max="20" title="Tloušťka čáry" onchange="appState.size = parseInt(this.value)">
+            <input type="number" id="textSize" value="16" min="8" max="72" title="Velikost textu" onchange="appState.textSize = parseInt(this.value)">
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Nastavení Výkresu</h2>
+        <select id="dimStyle" onchange="appState.dimStyle = this.value; render();">
+            <option value="engineering">Strojařské kóty (šipky)</option>
+            <option value="architectural">Stavební kóty (čárky)</option>
+        </select>
+        <button onclick="document.getElementById('razitko-modal-overlay').style.display='block'; document.getElementById('razitko-modal').style.display='block';" style="margin-top: 5px; background: #0284c7;">Údaje razítka</button>
+        <button onclick="toggleRazitko()" style="margin-top: 5px;" id="btn-razitko-toggle">Zobrazit razítko na papíře</button>
+    </div>
+
+    <div class="section">
+        <h2>Export a Projekt</h2>
+        <label style="font-size:12px;">Načíst (JSON):</label>
+        <input type="file" id="projectLoader" accept=".json">
+        <button onclick="saveProjectJSON()" style="background: #8b5cf6;">💾 Uložit projekt (JSON)</button>
+        <button onclick="exportPNG()" style="background: #10b981;">🖼️ Exportovat PNG</button>
+        <button onclick="exportPDF()" style="background: #f59e0b;">📄 Exportovat PDF</button>
+    </div>
+</div>
+
+<!-- PLÁTNO -->
+<div id="canvas-container">
+    <canvas id="canvas"></canvas>
+</div>
+
+<!-- PRAVÝ PANEL: Správce kót -->
+<div id="right-panel">
+    <h2>Správce Kót</h2>
+    <p style="font-size: 12px; color: #94a3b8;">* Kótu lze myší chytit za čáru a posunout její odsazení.</p>
+    <div id="dimension-list"></div>
+</div>
+
+<!-- RAZITKO MODAL -->
+<div id="razitko-modal-overlay" onclick="closeRazitkoModal()"></div>
+<div id="razitko-modal">
+    <h2 style="color: white; border-bottom: 1px solid #475569; padding-bottom: 10px;">Údaje rohového razítka</h2>
+    <div class="grid-2">
+        <div>
+            <label>Název výkresu</label><input type="text" id="raz-nazev" value="SOUČÁST 1" oninput="render()">
+        </div>
+        <div>
+            <label>Číslo výkresu</label><input type="text" id="raz-cislo" value="VÝKR-001" oninput="render()">
+        </div>
+        <div>
+            <label>Název nadřazené sestavy</label><input type="text" id="raz-sestava" value="Základní stroj" oninput="render()">
+        </div>
+        <div>
+            <label>Materiál / Polotovar</label><input type="text" id="raz-material" value="S235JR / Plech 10" oninput="render()">
+        </div>
+        <div>
+            <label>Hmotnost (kg)</label><input type="text" id="raz-hmotnost" value="1.5" oninput="render()">
+        </div>
+        <div>
+            <label>List / Počet listů</label><input type="text" id="raz-list" value="1 / 1" oninput="render()">
+        </div>
+        <div>
+            <label>Vypracoval (Jméno)</label><input type="text" id="raz-autor" value="Jan Novák" oninput="render()">
+        </div>
+        <div>
+            <label>Schválil (Jméno)</label><input type="text" id="raz-schvalil" value="Karel Dvořák" oninput="render()">
+        </div>
+        <div>
+            <label>Tolerování / Přesnost</label><input type="text" id="raz-norma" value="ISO 2768-mK" oninput="render()">
+        </div>
+        <div>
+            <label>Datum</label><input type="text" id="raz-datum" value="" oninput="render()">
+        </div>
+    </div>
+    <button onclick="closeRazitkoModal()" style="margin-top: 15px;">Uložit a zavřít</button>
+</div>
+
+<script>
+    // --- STAV APLIKACE (STATE) ---
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Rozměry formátů papíru (v pixelech, použito rozlišení 4px = 1mm pro dobrý detail)
+    const paperDimensions = {
+        'A5': {w: 592, h: 840},
+        'A4': {w: 840, h: 1188},
+        'A3': {w: 1188, h: 1680},
+        'A2': {w: 1680, h: 2376},
+        'A1': {w: 2376, h: 3360},
+        'A0': {w: 3360, h: 4752}
+    };
+
+    let appState = {
+        images: [], // pole načtených obrázků: {img, x, y, scale, flipX, flipY, id}
+        selectedImageId: null, // ID právě vybraného obrázku pro úpravy
+        paperSize: 'A4',
+        paperOrient: 'landscape',
+        scale: null, // px na jednotku (vztahuje se na papír)
+        unit: 'mm',
+        mode: 'dimension', // 'select', 'calibrate', 'dimension', 'draw', 'text', 'erase'
+        dimStyle: 'engineering',
+        color: '#e74c3c',
+        size: 2,
+        textSize: 16,
+        entities: [], 
+        tempPoints: [], 
+        draggingEntity: null,
+        draggingImage: false,
+        isDrawing: false,
+        isErasing: false,
+        razitko: { visible: false }
+    };
+
+    document.getElementById('raz-datum').value = new Date().toLocaleDateString();
+
+    // Inicializace formátu papíru
+    function updatePaperSize() {
+        appState.paperSize = document.getElementById('paperSize').value;
+        appState.paperOrient = document.getElementById('paperOrient').value;
+        const dims = paperDimensions[appState.paperSize];
+        
+        if (appState.paperOrient === 'landscape') {
+            canvas.width = dims.h;
+            canvas.height = dims.w;
+        } else {
+            canvas.width = dims.w;
+            canvas.height = dims.h;
+        }
+        // Vynutit CSS škálování pro zobrazení na obrazovce, ale zachovat plné rozlišení pro PDF/PNG
+        canvas.style.width = '100%';
+        canvas.style.maxWidth = canvas.width + 'px';
+        render();
+    }
+    
+    // Spuštění při startu
+    updatePaperSize();
+
+    function closeRazitkoModal() {
+        document.getElementById('razitko-modal-overlay').style.display='none'; 
+        document.getElementById('razitko-modal').style.display='none';
+        render();
+    }
+
+    // --- POMOCNÉ MATEMATICKÉ FUNKCE ---
+    // Získání přesné pozice myši na canvasu
+    function getMousePos(evt) {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        return { x: (evt.clientX - rect.left) * scaleX, y: (evt.clientY - rect.top) * scaleY };
+    }
+
+    // Vzdálenost bodu od úsečky (pro hit-test kótovací čáry)
+    function distToSegment(p, v, w) {
+        let l2 = Math.pow(w.x - v.x, 2) + Math.pow(w.y - v.y, 2);
+        if (l2 === 0) return Math.hypot(p.x - v.x, p.y - v.y);
+        let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+        t = Math.max(0, Math.min(1, t));
+        return Math.hypot(p.x - (v.x + t * (w.x - v.x)), p.y - (v.y + t * (w.y - v.y)));
+    }
+
+    // --- OBSLUHA UI ---
+    function setMode(mode) {
+        appState.mode = mode;
+        appState.tempPoints = [];
+        appState.selectedImageId = null; // Zrušit výběr obrázku při změně nástroje
+        document.getElementById('image-tools').style.display = 'none';
+        
+        document.querySelectorAll('#left-panel button').forEach(b => b.classList.remove('active'));
+        if(document.getElementById(`btn-${mode}`)) document.getElementById(`btn-${mode}`).classList.add('active');
+        
+        if (mode === 'erase') canvas.style.cursor = 'cell';
+        else if (mode === 'select') canvas.style.cursor = 'grab';
+        else canvas.style.cursor = 'crosshair';
+        
+        render();
+    }
+
+    function toggleRazitko() {
+        appState.razitko.visible = !appState.razitko.visible;
+        document.getElementById('btn-razitko-toggle').innerText = appState.razitko.visible ? 'Skrýt razítko na papíře' : 'Zobrazit razítko na papíře';
+        render();
+    }
+
+    // Nahrávání obrázků NA papír
+    document.getElementById('imageLoader').addEventListener('change', e => {
+        const reader = new FileReader();
+        reader.onload = event => {
+            const imgObj = new Image();
+            imgObj.onload = () => {
+                // Přidáme obrázek doprostřed papíru
+                appState.images.push({
+                    id: Date.now(),
+                    img: imgObj,
+                    src: event.target.result, // Pro uložení do JSON
+                    x: canvas.width / 2,
+                    y: canvas.height / 2,
+                    scale: 1,
+                    flipX: 1,
+                    flipY: 1
+                });
+                setMode('select'); // Rovnou zapneme přesouvání
+                appState.selectedImageId = appState.images[appState.images.length-1].id;
+                document.getElementById('image-tools').style.display = 'block';
+                render();
+            };
+            imgObj.src = event.target.result;
+        };
+        reader.readAsDataURL(e.target.files[0]);
+    });
+
+    // Úprava vybraného obrázku z panelu
+    window.modifySelectedImage = (action) => {
+        const imgState = appState.images.find(i => i.id === appState.selectedImageId);
+        if (!imgState) return;
+        
+        if (action === 'scaleUp') imgState.scale *= 1.1;
+        if (action === 'scaleDown') imgState.scale *= 0.9;
+        if (action === 'flipH') imgState.flipX *= -1;
+        if (action === 'flipV') imgState.flipY *= -1;
+        if (action === 'delete') {
+            appState.images = appState.images.filter(i => i.id !== appState.selectedImageId);
+            appState.selectedImageId = null;
+            document.getElementById('image-tools').style.display = 'none';
+        }
+        render();
+    }
+
+    // Načtení JSON projektu (aktualizováno pro objekty na papíře)
+    document.getElementById('projectLoader').addEventListener('change', e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = event => {
+            try {
+                const data = JSON.parse(event.target.result);
+                appState.scale = data.scale;
+                appState.unit = data.unit || 'mm';
+                appState.dimStyle = data.dimStyle;
+                appState.entities = data.entities;
+                appState.razitko = data.razitko || {visible: false};
+                
+                // Obnova papíru
+                if (data.paperSize) {
+                    document.getElementById('paperSize').value = data.paperSize;
+                    document.getElementById('paperOrient').value = data.paperOrient;
+                    updatePaperSize();
+                }
+
+                // Obnova UI prvků z dat
+                document.getElementById('dimStyle').value = data.dimStyle;
+                document.getElementById('unitSelect').value = appState.unit;
+                if(appState.razitko.visible) {
+                    document.getElementById('btn-razitko-toggle').innerText = 'Skrýt razítko na papíře';
+                }
+
+                // Obnova obrázků
+                appState.images = [];
+                if (data.images && data.images.length > 0) {
+                    data.images.forEach(imgData => {
+                        const imgObj = new Image();
+                        imgObj.onload = () => { render(); };
+                        imgObj.src = imgData.src;
+                        appState.images.push({
+                            id: imgData.id, img: imgObj, src: imgData.src,
+                            x: imgData.x, y: imgData.y, scale: imgData.scale,
+                            flipX: imgData.flipX, flipY: imgData.flipY
+                        });
+                    });
+                }
+                
+                if(appState.scale) document.getElementById('cal-status').style.display = 'block';
+                updateManager();
+                render();
+            } catch (err) {
+                alert("Chyba při načítání projektu.");
+            }
+        };
+        reader.readAsText(file);
+    });
+
+    // --- SPRÁVCE KÓT (Pravý panel) ---
+    function updateManager() {
+        const list = document.getElementById('dimension-list');
+        list.innerHTML = '';
+        
+        const dims = appState.entities.filter(e => e.type === 'dimension');
+        
+        dims.forEach((dim, index) => {
+            const valToDisplay = dim.customValue !== null ? dim.customValue : dim.calcValue;
+            
+            const div = document.createElement('div');
+            div.className = 'dim-item';
+            div.innerHTML = `
+                <div class="dim-item-header">
+                    <strong>Kóta ${index + 1}</strong>
+                    <div class="dim-actions">
+                        <button onclick="toggleVisibility(${dim.id})">${dim.visible ? 'Skrýt' : 'Ukázat'}</button>
+                        <button class="btn-danger" onclick="deleteEntity(${dim.id})">X</button>
+                    </div>
+                </div>
+                <div class="symbol-bar">
+                    <button onclick="addSymbol(${dim.id}, '⌀')">⌀</button>
+                    <button onclick="addSymbol(${dim.id}, '°')">°</button>
+                    <button onclick="addSymbol(${dim.id}, '±')">±</button>
+                    <button onclick="toggleUnit(${dim.id})" style="background: ${dim.showUnit !== false ? '#10b981' : '#475569'}; font-size: 10px;">${dim.showUnit !== false ? 'Jedn. ZAP' : 'Jedn. VYP'}</button>
+                </div>
+                <input type="text" value="${valToDisplay}" oninput="updateDimValue(${dim.id}, this.value)" placeholder="Zadej vlastní hodnotu">
+            `;
+            list.appendChild(div);
+        });
+    }
+
+    window.toggleVisibility = (id) => {
+        const ent = appState.entities.find(e => e.id === id);
+        if(ent) ent.visible = !ent.visible;
+        render();
+        updateManager();
+    }
+
+    window.deleteEntity = (id) => {
+        appState.entities = appState.entities.filter(e => e.id !== id);
+        render();
+        updateManager();
+    }
+
+    window.updateDimValue = (id, val) => {
+        const ent = appState.entities.find(e => e.id === id);
+        if(ent) {
+            ent.customValue = val === '' ? null : val;
+            render();
+        }
+    }
+
+    window.addSymbol = (id, sym) => {
+        const ent = appState.entities.find(e => e.id === id);
+        if(ent) {
+            let current = ent.customValue !== null ? ent.customValue : ent.calcValue;
+            ent.customValue = sym + current;
+            updateManager();
+            render();
+        }
+    }
+
+    window.toggleUnit = (id) => {
+        const ent = appState.entities.find(e => e.id === id);
+        if(ent) {
+            ent.showUnit = ent.showUnit === false ? true : false;
+            render();
+            updateManager();
+        }
+    }
+
+    // --- INTERAKCE S MYŠÍ (CANVAS) ---
+    function eraseEntitiesAt(pos) {
+        const hitRadius = 15;
+        let initialLen = appState.entities.length;
+        appState.entities = appState.entities.filter(ent => {
+            if (ent.type === 'text') {
+                // Přibližný textový box
+                const dx = pos.x - ent.x;
+                const dy = pos.y - ent.y;
+                if (Math.hypot(dx, dy) < hitRadius * 3) return false;
+            } else if (ent.type === 'draw') {
+                // Detekce podél namalované čáry
+                for (let i = 0; i < ent.points.length - 1; i++) {
+                    if (distToSegment(pos, ent.points[i], ent.points[i+1]) < hitRadius) {
+                        return false;
+                    }
+                }
+                if (ent.points.length === 1 && Math.hypot(pos.x - ent.points[0].x, pos.y - ent.points[0].y) < hitRadius) {
+                    return false;
+                }
+            }
+            return true; // Ponecháme ostatní entity (kóty se mažou v manažeru)
+        });
+        if (appState.entities.length !== initialLen) {
+            render();
+        }
+    }
+
+    canvas.addEventListener('mousedown', e => {
+        const pos = getMousePos(e);
+
+        // Nástroj: Výběr a posun obrázků
+        if (appState.mode === 'select') {
+            // Hit test obrázků (odzadu - co je nahoře, klikne se první)
+            let clickedImage = null;
+            for (let i = appState.images.length - 1; i >= 0; i--) {
+                const img = appState.images[i];
+                const hw = (img.img.width / 2) * img.scale;
+                const hh = (img.img.height / 2) * img.scale;
+                if (pos.x >= img.x - hw && pos.x <= img.x + hw && pos.y >= img.y - hh && pos.y <= img.y + hh) {
+                    clickedImage = img;
+                    break;
+                }
+            }
+            if (clickedImage) {
+                appState.selectedImageId = clickedImage.id;
+                appState.draggingImage = true;
+                document.getElementById('image-tools').style.display = 'block';
+                canvas.style.cursor = 'grabbing';
+            } else {
+                appState.selectedImageId = null;
+                document.getElementById('image-tools').style.display = 'none';
+            }
+            render();
+            return;
+        }
+
+        if (appState.mode === 'erase') {
+            appState.isErasing = true;
+            eraseEntitiesAt(pos);
+            return;
+        }
+
+        // Hledání, zda jsme neklikli na existující kótovací čáru (pro posun)
+        if (appState.mode === 'dimension') {
+            for (let ent of appState.entities) {
+                if (ent.type === 'dimension' && ent.visible) {
+                    // Výpočet pozice samotné kótovací čáry
+                    const dx = ent.p2.x - ent.p1.x;
+                    const dy = ent.p2.y - ent.p1.y;
+                    const len = Math.hypot(dx, dy);
+                    const nx = -dy / len;
+                    const ny = dx / len;
+                    
+                    const lineP1 = { x: ent.p1.x + nx * ent.offset, y: ent.p1.y + ny * ent.offset };
+                    const lineP2 = { x: ent.p2.x + nx * ent.offset, y: ent.p2.y + ny * ent.offset };
+                    
+                    // Pokud jsme blíž než 15px od čáry
+                    if (distToSegment(pos, lineP1, lineP2) < 15) {
+                        appState.draggingEntity = ent;
+                        return; // Končíme mousedown, jdeme do módu tažení
+                    }
+                }
+            }
+        }
+
+        // Pokud netáhneme existující kótu, zpracujeme logiku zvoleného nástroje
+        if (appState.mode === 'calibrate' || appState.mode === 'dimension') {
+            appState.tempPoints.push(pos);
+            if (appState.tempPoints.length === 2) {
+                if (appState.mode === 'calibrate') {
+                    const distPx = Math.hypot(appState.tempPoints[1].x - appState.tempPoints[0].x, appState.tempPoints[1].y - appState.tempPoints[0].y);
+                    const known = parseFloat(document.getElementById('knownLength').value);
+                    appState.scale = distPx / known;
+                    document.getElementById('cal-status').style.display = 'block';
+                    setMode('dimension'); // Auto přepnutí na kótování
+                } else if (appState.mode === 'dimension') {
+                    if (!appState.scale) { alert("Nejprve nastav měřítko!"); appState.tempPoints=[]; return; }
+                    
+                    const distPx = Math.hypot(appState.tempPoints[1].x - appState.tempPoints[0].x, appState.tempPoints[1].y - appState.tempPoints[0].y);
+                    const calcVal = (distPx / appState.scale).toFixed(1);
+                    
+                    appState.entities.push({
+                        id: Date.now(),
+                        type: 'dimension',
+                        p1: appState.tempPoints[0],
+                        p2: appState.tempPoints[1],
+                        offset: 40, // Výchozí odsazení
+                        calcValue: calcVal,
+                        customValue: null,
+                        showUnit: true, // Výchozí stav zobrazení jednotky
+                        visible: true,
+                        color: appState.color,
+                        size: appState.size,
+                        textSize: appState.textSize
+                    });
+                    updateManager();
+                }
+                appState.tempPoints = [];
+            }
+        } else if (appState.mode === 'text') {
+            const txt = prompt("Zadej text:");
+            if(txt) {
+                appState.entities.push({ 
+                    id: Date.now(), type: 'text', text: txt, x: pos.x, y: pos.y, visible: true,
+                    color: appState.color, textSize: appState.textSize
+                });
+            }
+        } else if (appState.mode === 'draw') {
+            appState.isDrawing = true;
+            appState.entities.push({ 
+                id: Date.now(), type: 'draw', points: [pos], visible: true,
+                color: appState.color, size: appState.size
+            });
+        }
+        render();
+    });
+
+    canvas.addEventListener('mousemove', e => {
+        const pos = getMousePos(e);
+        
+        // Tažení obrázku
+        if (appState.mode === 'select' && appState.draggingImage && appState.selectedImageId) {
+            const img = appState.images.find(i => i.id === appState.selectedImageId);
+            if (img) {
+                img.x = pos.x;
+                img.y = pos.y;
+                render();
+            }
+        }
+        // Tažení kóty
+        else if (appState.draggingEntity) {
+            const ent = appState.draggingEntity;
+            const dx = ent.p2.x - ent.p1.x;
+            const dy = ent.p2.y - ent.p1.y;
+            const len = Math.hypot(dx, dy);
+            const nx = -dy / len;
+            const ny = dx / len;
+            
+            // Výpočet nového offsetu jako skalárního součinu vektoru od p1 k myši a normály
+            const vx = pos.x - ent.p1.x;
+            const vy = pos.y - ent.p1.y;
+            ent.offset = vx * nx + vy * ny;
+            render();
+        } 
+        // Tažení gumy
+        else if (appState.mode === 'erase' && appState.isErasing) {
+            eraseEntitiesAt(pos);
+        }
+        // Volné kreslení
+        else if (appState.isDrawing && appState.mode === 'draw') {
+            const lastEnt = appState.entities[appState.entities.length - 1];
+            lastEnt.points.push(pos);
+            render();
+        }
+    });
+
+    canvas.addEventListener('mouseup', () => {
+        appState.draggingEntity = null;
+        appState.draggingImage = false;
+        appState.isDrawing = false;
+        appState.isErasing = false;
+        if (appState.mode === 'select') canvas.style.cursor = 'grab';
+    });
+
+    // --- RENDER (Vykreslovací smyčka) ---
+    function render() {
+        // 1. Vyčistit papír na čistě bílou
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // 2. Vykreslit obrázky
+        appState.images.forEach(imgState => {
+            ctx.save();
+            ctx.translate(imgState.x, imgState.y);
+            ctx.scale(imgState.flipX * imgState.scale, imgState.flipY * imgState.scale);
+            // Nakreslíme od středu
+            ctx.drawImage(imgState.img, -imgState.img.width / 2, -imgState.img.height / 2);
+            ctx.restore();
+            
+            // Pokud je obrázek vybraný, nakreslíme modrý rámeček
+            if (appState.selectedImageId === imgState.id && appState.mode === 'select') {
+                ctx.save();
+                ctx.translate(imgState.x, imgState.y);
+                const w = imgState.img.width * imgState.scale;
+                const h = imgState.img.height * imgState.scale;
+                ctx.strokeStyle = '#3b82f6';
+                ctx.lineWidth = 4;
+                ctx.setLineDash([10, 10]);
+                ctx.strokeRect(-w/2, -h/2, w, h);
+                ctx.restore();
+            }
+        });
+
+        // 3. Vykreslit všechny entity
+        appState.entities.forEach(ent => {
+            if (!ent.visible) return;
+
+            if (ent.type === 'dimension') {
+                drawDimension(ent);
+            } else if (ent.type === 'text') {
+                ctx.fillStyle = ent.color || 'red';
+                ctx.font = `bold ${ent.textSize || 20}px Arial`;
+                ctx.fillText(ent.text, ent.x, ent.y);
+            } else if (ent.type === 'draw') {
+                ctx.strokeStyle = ent.color || 'blue';
+                ctx.lineWidth = ent.size || 3;
+                ctx.beginPath();
+                ent.points.forEach((p, i) => {
+                    if(i===0) ctx.moveTo(p.x, p.y);
+                    else ctx.lineTo(p.x, p.y);
+                });
+                ctx.stroke();
+            }
+        });
+
+        // 3. Vykreslit pomocné dočasné body (při klikání)
+        if (appState.tempPoints.length > 0) {
+            ctx.fillStyle = appState.color || 'red';
+            appState.tempPoints.forEach(p => {
+                ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI*2); ctx.fill();
+            });
+        }
+
+        // 5. Vykreslit razítko
+        if (appState.razitko.visible) {
+            drawComplexTitleBlock();
+        }
+    }
+
+    function drawDimension(ent) {
+        ctx.strokeStyle = ent.color || '#e74c3c';
+        ctx.fillStyle = ent.color || '#e74c3c';
+        ctx.lineWidth = ent.size || 2;
+        
+        const dx = ent.p2.x - ent.p1.x;
+        const dy = ent.p2.y - ent.p1.y;
+        const len = Math.hypot(dx, dy);
+        const nx = -dy / len;
+        const ny = dx / len;
+        
+        const offX = nx * ent.offset;
+        const offY = ny * ent.offset;
+        
+        // Vynášecí čáry (od bodu s přesahem za kótovací čáru)
+        const extOver = ent.offset > 0 ? 5 : -5; 
+        ctx.beginPath();
+        ctx.moveTo(ent.p1.x, ent.p1.y);
+        ctx.lineTo(ent.p1.x + offX + nx * extOver, ent.p1.y + offY + ny * extOver);
+        ctx.moveTo(ent.p2.x, ent.p2.y);
+        ctx.lineTo(ent.p2.x + offX + nx * extOver, ent.p2.y + offY + ny * extOver);
+        ctx.stroke();
+
+        // Kótovací čára
+        const lineP1 = {x: ent.p1.x + offX, y: ent.p1.y + offY};
+        const lineP2 = {x: ent.p2.x + offX, y: ent.p2.y + offY};
+        ctx.beginPath();
+        ctx.moveTo(lineP1.x, lineP1.y);
+        ctx.lineTo(lineP2.x, lineP2.y);
+        ctx.stroke();
+
+        // Koncovky (Šipky nebo čárky)
+        const angle = Math.atan2(dy, dx);
+        if (appState.dimStyle === 'engineering') {
+            drawArrow(lineP1.x, lineP1.y, angle + Math.PI, ent.size || 2); // zpětná šipka
+            drawArrow(lineP2.x, lineP2.y, angle, ent.size || 2);           // dopředná šipka
+        } else {
+            drawTick(lineP1.x, lineP1.y, ent.size || 2);
+            drawTick(lineP2.x, lineP2.y, ent.size || 2);
+        }
+
+        // Text na kótě
+        const showU = ent.showUnit !== false;
+        const unitStr = showU ? " " + (appState.unit || 'mm') : "";
+        const textVal = (ent.customValue !== null ? ent.customValue : ent.calcValue) + unitStr;
+        
+        const midX = (lineP1.x + lineP2.x) / 2;
+        const midY = (lineP1.y + lineP2.y) / 2;
+        
+        ctx.save();
+        ctx.translate(midX, midY);
+        // Otočení textu aby byl rovnoběžný s čarou a vždy čitelný zdola/zprava
+        let textAngle = angle;
+        if (textAngle > Math.PI/2 || textAngle < -Math.PI/2) textAngle += Math.PI;
+        ctx.rotate(textAngle);
+        
+        ctx.font = `bold ${ent.textSize || 16}px Arial`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        // Vyčištění pozadí pod textem (aby se nekřížil s čarou)
+        const textWidth = ctx.measureText(textVal).width;
+        ctx.clearRect(-textWidth/2 - 2, -(ent.textSize || 16) - 4, textWidth + 4, (ent.textSize || 16) + 4);
+        
+        ctx.fillText(textVal, 0, -2);
+        ctx.restore();
+    }
+
+    function drawArrow(x, y, angle, size) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        const arrowLen = 10 + (size * 1.5);
+        const arrowWidth = 3 + size;
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-arrowLen, arrowWidth);
+        ctx.lineTo(-arrowLen, -arrowWidth);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+    }
+
+    function drawTick(x, y, size) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(Math.PI / 4); // 45 stupňů
+        ctx.lineWidth = size + 1;
+        ctx.beginPath();
+        ctx.moveTo(-6 - size, 0);
+        ctx.lineTo(6 + size, 0);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    function drawComplexTitleBlock() {
+        // Vykreslení inženýrského rohového razítka podle zadaného vzoru (v pravém dolním rohu papíru)
+        const w = 700; // šířka razítka
+        const h = 220; // výška razítka
+        const x = canvas.width - w - 10; // odsazení od kraje 10px
+        const y = canvas.height - h - 10;
+        
+        ctx.save();
+        ctx.translate(x, y);
+        
+        // Pozadí bílé (neprůhledné)
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+
+        // Tlustý vnější rámeček
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(0, 0, w, h);
+        
+        // --- Pomocné funkce pro mřížku razítka ---
+        const dLine = (x1, y1, x2, y2, thick=1) => {
+            ctx.lineWidth = thick;
+            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        };
+        const dText = (txt, tx, ty, size=10, align='left', bold=false) => {
+            ctx.fillStyle = '#000';
+            ctx.font = `${bold ? 'bold ' : ''}${size}px Arial`;
+            ctx.textAlign = align;
+            ctx.textBaseline = 'middle';
+            ctx.fillText(txt, tx, ty);
+        };
+
+        // Získání dat z formuláře
+        const v_nazev = document.getElementById('raz-nazev').value;
+        const v_cislo = document.getElementById('raz-cislo').value;
+        const v_sestava = document.getElementById('raz-sestava').value;
+        const v_material = document.getElementById('raz-material').value;
+        const v_hmot = document.getElementById('raz-hmotnost').value;
+        const v_list = document.getElementById('raz-list').value;
+        const v_autor = document.getElementById('raz-autor').value;
+        const v_schvalil = document.getElementById('raz-schvalil').value;
+        const v_norma = document.getElementById('raz-norma').value;
+        const v_datum = document.getElementById('raz-datum').value;
+
+        // Horizontální dělící čáry (odshora)
+        dLine(0, 40, w, 40, 3); // oddělení horního bloku
+        dLine(0, 70, w, 70, 1);
+        dLine(0, 100, w, 100, 1);
+        dLine(0, 130, w, 130, 3); // oddělení spodní sekce
+        dLine(0, 160, 380, 160, 1);
+        dLine(0, 190, 380, 190, 1);
+        
+        // Zvláštní čáry v pravé dolní čtvrtině
+        dLine(380, 130, 380, 220, 3); // Tlustá svislá pro hlavní nápisy
+        dLine(380, 180, w, 180, 1); // Pod NÁZEV
+        dLine(w - 100, 180, w - 100, 220, 1); // Oddělení listů
+        dLine(w - 100, 200, w, 200, 1);
+
+        // Vertikální čáry levé sekce
+        dLine(60, 0, 60, 70, 1);
+        dLine(330, 0, 330, 70, 1);
+        dLine(380, 0, 380, 130, 1);
+        dLine(230, 130, 230, 220, 1); // Oddělení podpisů a měřítka
+
+        // Texty hlaviček
+        dText("POZICE / PART", 30, 10, 9, 'center');
+        dText("NÁZEV - ROZMĚR / DIMENSION", 195, 10, 9, 'center');
+        dText("KUSŮ / PCS", 355, 10, 9, 'center');
+        
+        dText("MATERIÁL / MATERIAL: " + v_material, 385, 15, 12, 'left', true);
+        dLine(380, 30, w, 30, 1);
+        dText("HMOTNOST / WEIGHT: " + v_hmot + " kg", 385, 55, 12, 'left');
+        
+        dText("POZNÁMKA / NOTE", 5, 55, 10, 'left');
+        dText(v_sestava, 65, 85, 12, 'left', true); // Nadřazená sestava do poznámky
+
+        dText("VYPRAC. / PREPAR.", 5, 145, 9, 'left');
+        dText(v_autor, 100, 145, 12, 'left', true);
+        dText("SCHVÁLIL / APPROV.", 5, 175, 9, 'left');
+        dText(v_schvalil, 100, 175, 12, 'left', true);
+        dText("DATUM / DATE", 5, 205, 9, 'left');
+        dText(v_datum, 100, 205, 12, 'left', true);
+        
+        dText("MĚŘÍTKO / SCALE", 235, 145, 9, 'left');
+        // Zobrazení měřítka z aktuálního plátna, pokud je kalibrováno
+        let scaleText = "-";
+        if (appState.scale && appState.unit === 'mm') {
+            // 4px = 1mm na papíře
+            let drawScale = 4 / appState.scale; 
+            scaleText = `1 : ${(1/drawScale).toFixed(1)}`;
+        }
+        dText(scaleText, 305, 175, 14, 'center', true);
+
+        // Pravý blok (hlavní údaje)
+        dText("TOLEROVÁNÍ:", 385, 85, 9, 'left');
+        dText(v_norma, 480, 85, 11, 'left', true);
+        
+        dText("NÁZEV / TITLE", 385, 140, 10, 'left');
+        dText(v_nazev, 500, 160, 24, 'center', true); // Obrovský font
+        
+        dText("ČÍS. VÝKR. / DRAW. NO.", 385, 190, 10, 'left');
+        dText(v_cislo, 480, 205, 18, 'center', true);
+        
+        dText("LIST / SHEET", 650, 190, 9, 'center');
+        dText(v_list, 650, 210, 12, 'center', true);
+        
+        ctx.restore();
+    }
+
+    // --- EXPORT A ULOŽENÍ ---
+    function saveProjectJSON() {
+        // Uložení aktuálního stavu (včetně pole obrázků)
+        const projectData = {
+            scale: appState.scale,
+            unit: appState.unit,
+            dimStyle: appState.dimStyle,
+            paperSize: appState.paperSize,
+            paperOrient: appState.paperOrient,
+            entities: appState.entities,
+            razitko: appState.razitko,
+            images: appState.images.map(img => ({
+                id: img.id, src: img.src, x: img.x, y: img.y, 
+                scale: img.scale, flipX: img.flipX, flipY: img.flipY
+            }))
+        };
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(projectData));
+        const downloadAnchorNode = document.createElement('a');
+        downloadAnchorNode.setAttribute("href", dataStr);
+        downloadAnchorNode.setAttribute("download", "kotovani_projekt.json");
+        document.body.appendChild(downloadAnchorNode);
+        downloadAnchorNode.click();
+        downloadAnchorNode.remove();
+    }
+
+    function exportPNG() {
+        const link = document.createElement('a');
+        link.download = 'vykres.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+    }
+
+    async function exportPDF() {
+        // Využití jsPDF knihovny načtené v hlavičce
+        const { jsPDF } = window.jspdf;
+        const orient = canvas.width > canvas.height ? 'landscape' : 'portrait';
+        const pdf = new jsPDF({
+            orientation: orient,
+            unit: 'px',
+            format: [canvas.width, canvas.height]
+        });
+        
+        // Přidáme aktuální plátno jako obrázek rovnou do PDF
+        pdf.addImage(canvas.toDataURL('image/jpeg', 1.0), 'JPEG', 0, 0, canvas.width, canvas.height);
+        pdf.save('vykres.pdf');
+    }
+
+</script>
+</body>
+</html>

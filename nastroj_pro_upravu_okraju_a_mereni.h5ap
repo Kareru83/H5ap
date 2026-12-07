@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pokročilý Editor Obrázků</title>
+    <style>
+        body { 
+            font-family: system-ui, sans-serif; 
+            padding: 20px; 
+            max-width: 1000px; 
+            margin: 0 auto; 
+            background: #f0f2f5; 
+            color: #333; 
+        }
+        .panel { 
+            background: white; 
+            padding: 20px; 
+            border-radius: 8px; 
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1); 
+            margin-bottom: 20px; 
+        }
+        .controls { 
+            display: flex; 
+            flex-wrap: wrap; 
+            gap: 15px; 
+            align-items: flex-end; 
+            margin-bottom: 15px; 
+            padding-bottom: 15px;
+            border-bottom: 1px solid #eee;
+        }
+        .controls:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+        .control-group { 
+            display: flex; 
+            flex-direction: column; 
+            gap: 5px; 
+        }
+        input[type="number"] { width: 80px; padding: 6px; border: 1px solid #ccc; border-radius: 4px;}
+        input[type="color"] { height: 34px; cursor: pointer; border: 1px solid #ccc; border-radius: 4px; padding: 2px;}
+        select { padding: 6px; border: 1px solid #ccc; border-radius: 4px;}
+        button { 
+            cursor: pointer; 
+            padding: 8px 16px; 
+            background: #6c757d; 
+            color: white; 
+            border: none; 
+            border-radius: 4px; 
+            font-weight: bold; 
+            transition: all 0.2s;
+        }
+        button:hover { filter: brightness(1.1); }
+        button.primary-btn { background: #007bff; }
+        button.action-btn { background: #28a745; }
+        button.crop-btn { background: #dc3545; }
+        button.measure-btn.active { background: #ff9800; box-shadow: inset 0 0 5px rgba(0,0,0,0.3); }
+        
+        .canvas-container {
+            overflow: auto;
+            max-height: 65vh;
+            border: 1px solid #ccc;
+            /* Šachovnicové pozadí pro lepší viditelnost průhlednosti u PNG/WEBP */
+            background-image: linear-gradient(45deg, #ddd 25%, transparent 25%), 
+                              linear-gradient(-45deg, #ddd 25%, transparent 25%), 
+                              linear-gradient(45deg, transparent 75%, #ddd 75%), 
+                              linear-gradient(-45deg, transparent 75%, #ddd 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+            cursor: default;
+        }
+        .canvas-container.measuring {
+            cursor: crosshair;
+        }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+
+    <div class="panel">
+        <h2>Nástroj pro úpravu okrajů a měření</h2>
+        
+        <div class="controls">
+            <div class="control-group">
+                <label for="imageInput"><strong>1. Vyber obrázek:</strong></label>
+                <input type="file" id="imageInput" accept=".jpg,.jpeg,.png,.webp">
+            </div>
+            <div class="control-group">
+                <label>&nbsp;</label>
+                <button id="measureBtn" class="measure-btn" title="Klikni a táhni na obrázku pro změření pixelů">Měřit vzdálenost (Vypnuto)</button>
+            </div>
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label for="sizeInput">Hodnota:</label>
+                <div style="display: flex; gap: 5px;">
+                    <input type="number" id="sizeInput" value="50" min="1" step="any">
+                    <select id="unitSelect">
+                        <option value="px">px</option>
+                        <option value="%">%</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <label for="directionSelect">Strana:</label>
+                <select id="directionSelect">
+                    <option value="bottom">Dole</option>
+                    <option value="top">Nahoře</option>
+                    <option value="left">Vlevo</option>
+                    <option value="right">Vpravo</option>
+                    <option value="all">Kolem dokola (Všechny)</option>
+                </select>
+            </div>
+            
+            <div class="control-group">
+                <label for="colorInput">Barva pozadí:</label>
+                <input type="color" id="colorInput" value="#ffffff">
+            </div>
+
+            <div class="control-group">
+                <label>&nbsp;</label>
+                <button class="action-btn" id="extendBtn">Rozšířit</button>
+            </div>
+            
+            <div class="control-group">
+                <label>&nbsp;</label>
+                <button class="crop-btn" id="cropBtn">Oříznout</button>
+            </div>
+            
+            <div class="control-group">
+                <label>&nbsp;</label>
+                <button id="resetBtn">Zpět na originál</button>
+            </div>
+        </div>
+
+        <div class="controls">
+            <div class="control-group">
+                <label for="formatSelect">Formát uložení:</label>
+                <select id="formatSelect">
+                    <option value="image/jpeg">JPG</option>
+                    <option value="image/png">PNG</option>
+                    <option value="image/webp">WEBP</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label>&nbsp;</label>
+                <button id="downloadBtn" class="primary-btn">Uložit výsledek</button>
+            </div>
+        </div>
+
+        <div class="canvas-container" id="canvasContainer">
+            <canvas id="canvas"></canvas>
+        </div>
+    </div>
+
+    <script>
+        const imageInput = document.getElementById('imageInput');
+        const sizeInput = document.getElementById('sizeInput');
+        const unitSelect = document.getElementById('unitSelect');
+        const directionSelect = document.getElementById('directionSelect');
+        const colorInput = document.getElementById('colorInput');
+        
+        const extendBtn = document.getElementById('extendBtn');
+        const cropBtn = document.getElementById('cropBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const measureBtn = document.getElementById('measureBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        
+        const canvasContainer = document.getElementById('canvasContainer');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        let originalCanvas = document.createElement('canvas'); // Uchovává původní načtený obrázek
+        let currentCanvas = document.createElement('canvas');  // Uchovává aktuální stav (před měřením)
+        
+        // Stavy pro nástroj měření
+        let isMeasuringMode = false;
+        let isDragging = false;
+        let startX = 0;
+        let startY = 0;
+
+        // Načtení souboru
+        imageInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = () => {
+                    // Nastavení originálu
+                    originalCanvas.width = img.width;
+                    originalCanvas.height = img.height;
+                    originalCanvas.getContext('2d').drawImage(img, 0, 0);
+                    
+                    restoreFromCanvas(originalCanvas);
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        // Zkopíruje data z jednoho plátna na hlavní a uloží jako aktuální stav
+        function restoreFromCanvas(sourceCanvas) {
+            canvas.width = sourceCanvas.width;
+            canvas.height = sourceCanvas.height;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(sourceCanvas, 0, 0);
+            updateCurrentState();
+        }
+
+        // Uloží aktuální obraz z hlavního plátna do záložního plátna (pro rychlé překreslování při měření)
+        function updateCurrentState() {
+            currentCanvas.width = canvas.width;
+            currentCanvas.height = canvas.height;
+            currentCanvas.getContext('2d').clearRect(0, 0, currentCanvas.width, currentCanvas.height);
+            currentCanvas.getContext('2d').drawImage(canvas, 0, 0);
+        }
+
+        // Výpočet pixelů podle směru a jednotky (px vs %)
+        function calculateOffsets(val, unit, dir, width, height) {
+            let dx = 0, dy = 0, dw = 0, dh = 0;
+            
+            // Procento z šířky pro horizontální operace, z výšky pro vertikální
+            let pX = unit === '%' ? width * (val / 100) : val;
+            let pY = unit === '%' ? height * (val / 100) : val;
+
+            switch(dir) {
+                case 'top': 
+                    dy = pY; dh = pY; 
+                    break;
+                case 'bottom': 
+                    dh = pY; 
+                    break;
+                case 'left': 
+                    dx = pX; dw = pX; 
+                    break;
+                case 'right': 
+                    dw = pX; 
+                    break;
+                case 'all':
+                    dx = pX; dy = pY;
+                    dw = pX * 2; dh = pY * 2;
+                    break;
+            }
+            // Zajištění, aby to byla celá čísla pixelů
+            return { dx: Math.round(dx), dy: Math.round(dy), dw: Math.round(dw), dh: Math.round(dh) };
+        }
+
+        // Akce: Rozšířit
+        extendBtn.addEventListener('click', () => {
+            if (canvas.width === 0) return alert('Nejdřív vyber obrázek.');
+            const val = parseFloat(sizeInput.value);
+            if (isNaN(val) || val <= 0) return alert('Zadej platnou hodnotu velikosti.');
+
+            const { dx, dy, dw, dh } = calculateOffsets(val, unitSelect.value, directionSelect.value, canvas.width, canvas.height);
+            
+            const newWidth = canvas.width + dw;
+            const newHeight = canvas.height + dh;
+
+            // Vyčistíme hlavní plátno a nastavíme novou velikost
+            canvas.width = newWidth;
+            canvas.height = newHeight;
+
+            // Vykreslení pozadí
+            ctx.fillStyle = colorInput.value;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Vykreslení předchozího stavu posunutého o dx, dy
+            ctx.drawImage(currentCanvas, dx, dy);
+            
+            updateCurrentState();
+        });
+
+        // Akce: Oříznout
+        cropBtn.addEventListener('click', () => {
+            if (canvas.width === 0) return alert('Nejdřív vyber obrázek.');
+            const val = parseFloat(sizeInput.value);
+            if (isNaN(val) || val <= 0) return alert('Zadej platnou hodnotu velikosti.');
+            
+            const { dx, dy, dw, dh } = calculateOffsets(val, unitSelect.value, directionSelect.value, canvas.width, canvas.height);
+
+            const newWidth = canvas.width - dw;
+            const newHeight = canvas.height - dh;
+
+            if (newWidth <= 0 || newHeight <= 0) {
+                return alert('Oříznutí by bylo větší než samotný obrázek! Sniž hodnotu.');
+            }
+
+            // Vyčistíme hlavní plátno a nastavíme novou menší velikost
+            canvas.width = newWidth;
+            canvas.height = newHeight;
+
+            // Vykreslení předchozího stavu s negativním posunem (to co přesahuje se automaticky odřízne)
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(currentCanvas, -dx, -dy);
+
+            updateCurrentState();
+        });
+
+        // Reset
+        resetBtn.addEventListener('click', () => {
+            if (originalCanvas.width > 0) {
+                restoreFromCanvas(originalCanvas);
+            }
+        });
+
+        // --- NÁSTROJ MĚŘENÍ ---
+        
+        measureBtn.addEventListener('click', () => {
+            isMeasuringMode = !isMeasuringMode;
+            if (isMeasuringMode) {
+                measureBtn.classList.add('active');
+                measureBtn.textContent = 'Měřit vzdálenost (Zapnuto)';
+                canvasContainer.classList.add('measuring');
+            } else {
+                measureBtn.classList.remove('active');
+                measureBtn.textContent = 'Měřit vzdálenost (Vypnuto)';
+                canvasContainer.classList.remove('measuring');
+                // Skrytí čáry měření po vypnutí
+                restoreFromCanvas(currentCanvas);
+            }
+        });
+
+        // Získání přesné pozice myši vůči plátnu bez ohledu na CSS zoom
+        function getMousePos(evt) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            return {
+                x: (evt.clientX - rect.left) * scaleX,
+                y: (evt.clientY - rect.top) * scaleY
+            };
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (!isMeasuringMode) return;
+            const pos = getMousePos(e);
+            startX = pos.x;
+            startY = pos.y;
+            isDragging = true;
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isMeasuringMode || !isDragging) return;
+            const pos = getMousePos(e);
+            drawMeasurement(startX, startY, pos.x, pos.y);
+        });
+
+        canvas.addEventListener('mouseup', (e) => {
+            if (!isMeasuringMode) return;
+            isDragging = false;
+        });
+        
+        canvas.addEventListener('mouseleave', () => {
+            if (isDragging) isDragging = false;
+        });
+
+        function drawMeasurement(x1, y1, x2, y2) {
+            // Nejprve vymažeme předchozí čáru tím, že překreslíme aktuálně uložený stav obrázku
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(currentCanvas, 0, 0);
+
+            // Výpočet vzdálenosti (Pythagorova věta)
+            const distance = Math.sqrt(Math.pow(x2 - x1, 2) + Math.pow(y2 - y1, 2));
+            const text = `${Math.round(distance)} px`;
+
+            // Nakreslení čáry
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.strokeStyle = '#ff3300';
+            ctx.lineWidth = 2;
+            // Bílé podkreslení čáry pro lepší viditelnost
+            ctx.shadowColor = 'white';
+            ctx.shadowBlur = 4;
+            ctx.stroke();
+            ctx.shadowBlur = 0; // Vypnutí stínu pro text
+
+            // Výpočet pozice pro text (uprostřed čáry)
+            const midX = (x1 + x2) / 2;
+            const midY = (y1 + y2) / 2;
+
+            // Nakreslení pozadí pod text, aby byl vždy čitelný
+            ctx.font = 'bold 16px Arial';
+            const textWidth = ctx.measureText(text).width;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            ctx.fillRect(midX - textWidth/2 - 4, midY - 24, textWidth + 8, 22);
+            ctx.strokeStyle = 'black';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(midX - textWidth/2 - 4, midY - 24, textWidth + 8, 22);
+
+            // Vykreslení textu
+            ctx.fillStyle = '#ff3300';
+            ctx.textAlign = 'center';
+            ctx.fillText(text, midX, midY - 8);
+        }
+
+        // --- STAŽENÍ ---
+        
+        downloadBtn.addEventListener('click', () => {
+            if (canvas.width === 0) return alert('Není co uložit.');
+            
+            // Pokud jsme byli v režimu měření a zůstala tam čára, musíme ji před stažením odstranit
+            if (isMeasuringMode) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(currentCanvas, 0, 0);
+            }
+
+            const format = document.getElementById('formatSelect').value;
+            let extension = 'jpg';
+            if (format === 'image/png') extension = 'png';
+            if (format === 'image/webp') extension = 'webp';
+
+            const link = document.createElement('a');
+            link.download = `upraveno.${extension}`;
+            
+            link.href = canvas.toDataURL(format, 0.95);
+            link.click();
+        });
+    </script>
+</body>
+</html>

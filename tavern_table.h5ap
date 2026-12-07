@@ -1,0 +1,2249 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#111111">
+    
+    <link rel="manifest" href="manifest.json">
+    
+    <title>TavernTable</title>
+    <style>
+        :root {
+            --bg-color: #111;
+            --panel-bg: rgba(30, 30, 30, 0.95);
+            --accent: #007bff;
+            --danger: #dc3545;
+            --text: #eee;
+        }
+
+        * { box-sizing: border-box; -webkit-user-select: none; user-select: none; touch-action: none; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: var(--bg-color); font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: var(--text); }
+        
+        #viewport { width: 100%; height: 100%; position: relative; overflow: hidden; cursor: grab; }
+        #canvas-container { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+        
+        /* Vrstvy */
+        canvas { position: absolute; top: 0; left: 0; pointer-events: none; }
+        #mapCanvas { z-index: 1; }
+        #gridCanvas { z-index: 2; opacity: 0.5; }
+        #pjNotesCanvas { z-index: 3; display: block; opacity: 1.0; }
+        body.pj-mode-active #pjNotesCanvas { opacity: 0.5; }
+        #entitiesCanvas { z-index: 4; }
+        #fogCanvas { z-index: 5; }
+        #playerDrawCanvas { z-index: 6; }
+        #interactionCanvas { z-index: 7; }
+        #weatherCanvas { z-index: 8; opacity: 0.8; }
+
+        /* Panely a UI */
+        .panel { position: fixed; background: var(--panel-bg); backdrop-filter: blur(10px); border: 1px solid #444; padding: 10px; border-radius: 8px; z-index: 10; box-shadow: 0 4px 15px rgba(0,0,0,0.6); transition: opacity 0.3s, transform 0.3s; }
+        #top-bar { top: calc(10px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+        
+        /* Nástroje vlevo uprostřed - Změněno align-items na stretch pro sjednocení šířky */
+        #tools-bar { top: 50%; left: calc(10px + env(safe-area-inset-left)); transform: translateY(-50%); display: flex; flex-direction: column; gap: 6px; align-items: stretch; max-height: 90vh; overflow-y: auto; padding-bottom: 20px; -webkit-overflow-scrolling: touch; }
+        #tools-bar > * { flex-shrink: 0; }
+        .separator-h { width: 100%; height: 2px; background: #555; margin: 2px 0; }
+        
+        /* Zoom vpravo dole */
+        #zoom-controls { position: fixed; right: calc(20px + env(safe-area-inset-right)); bottom: calc(20px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; z-index: 10; transition: transform 0.3s; }
+        #zoom-controls button { width: 50px; height: 50px; border-radius: 50%; font-size: 24px; background: rgba(30,30,30,0.8); color: white; border: 1px solid #555; cursor: pointer; }
+        #zoom-controls button:hover { background: rgba(50,50,50,0.9); }
+
+        #sub-tools { display: none; flex-direction: column; gap: 10px; align-items: center; padding-top: 10px; border-top: 2px solid #555; margin-top: 5px; width: 100%; }
+        .setting-group { display: none; flex-direction: column; gap: 8px; font-size: 13px; width: 100%; text-align: center; }
+        
+        .btn-group { display: flex; gap: 5px; align-items: center; }
+        button, label.btn-label, select, input[type="number"], input[type="text"], textarea { background: #333; color: var(--text); border: 1px solid #555; padding: 10px 14px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; outline: none; }
+        input[type="number"], input[type="text"], textarea { cursor: text; }
+        button:hover, label.btn-label:hover { background: #444; }
+        button.active, label.btn-label.active { background: var(--accent); border-color: #66b0ff; }
+        button.pj-active { background: #8b0000; border-color: #ff4d4d; }
+        button:disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
+        input[type="file"] { display: none; }
+        
+        input[type="range"] { max-width: 140px; height: 24px; cursor: pointer; margin: 0; -webkit-appearance: none; background: #444; border-radius: 12px; outline: none; }
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); cursor: pointer; }
+        input[type="range"].vertical-slider { appearance: slider-vertical; -webkit-appearance: slider-vertical; width: 24px; height: 120px; margin-top: 10px; }
+        input[type="color"] { width: 34px; height: 34px; padding: 0; border: none; background: none; cursor: pointer; border-radius: 4px; }
+
+        /* Plovoucí okna */
+        .floating-window { position: fixed; background: var(--panel-bg); backdrop-filter: blur(10px); border: 1px solid #444; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,0.8); display: none; flex-direction: column; z-index: 100; min-width: 260px; overflow: hidden; transition: opacity 0.3s, transform 0.3s; }
+        .win-header { background: #222; padding: 12px; border-bottom: 1px solid #444; font-weight: bold; display: flex; justify-content: space-between; align-items: center; user-select: none; }
+        .win-controls { display: flex; gap: 8px; align-items: center; }
+        .win-drag { cursor: move; color: #aaa; padding: 6px 12px; font-size: 18px; display: inline-block; background: #333; border-radius: 4px; }
+        .win-drag:hover { color: white; background: #444; }
+        .win-content { padding: 12px; overflow-y: auto; max-height: 65vh; display: flex; flex-direction: column; gap: 12px; -webkit-overflow-scrolling: touch; }
+        .win-close { background: #441111; border: 1px solid #661111; color: #ddd; cursor: pointer; font-size: 16px; padding: 6px 12px; border-radius: 4px; }
+        .win-close:hover { color: white; background: #661111; }
+
+        /* Modály */
+        .modal { display: none; position: fixed; top: 5vh; left: 50%; transform: translateX(-50%); z-index: 2000; flex-direction: column; gap: 15px; width: 460px; max-width: 95vw; max-height: 90vh; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 20px; }
+        
+        #measurement-overlay { position: fixed; top: 80px; left: 100px; background: rgba(0,0,0,0.8); padding: 8px 12px; border-radius: 6px; z-index: 100; font-weight: bold; border: 1px solid var(--accent); white-space: pre-wrap; display:none;}
+        #notification-area { position: fixed; top: 40%; left: 50%; transform: translate(-50%, -50%); z-index: 1000; display: flex; flex-direction: column; gap: 10px; pointer-events: none;}
+        .alert-msg { background: rgba(220, 53, 69, 0.9); color: white; padding: 15px 30px; border-radius: 8px; font-size: 18px; font-weight: bold; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); animation: popIn 0.3s ease-out, fadeOut 0.5s ease-in 3s forwards; }
+        .alert-success { background: rgba(40, 167, 69, 0.9); color: white; padding: 15px 30px; border-radius: 8px; font-size: 16px; font-weight: bold; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); animation: popIn 0.3s ease-out, fadeOut 0.5s ease-in 3s forwards; }
+        
+        @keyframes popIn { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        @keyframes fadeOut { to { opacity: 0; transform: translateY(-20px); } }
+
+        /* Entity */
+        .entity-item { display: flex; align-items: center; justify-content: space-between; width: 100%; background: #222; padding: 6px; border-radius: 6px; font-size: 13px; border: 1px solid #333; margin-bottom: 4px; }
+        .entity-preview { width: 32px; height: 32px; border-radius: 50%; border: 2px solid #aaa; background-size: cover; background-position: center; flex-shrink: 0; margin-right: 8px; background-color: #000; display:flex; align-items:center; justify-content:center; color: white; font-weight: bold; font-size: 16px; text-transform: uppercase; }
+        .entity-info { flex-grow: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; flex-direction: column; }
+        .vis-btn, .lib-btn, .center-btn { padding: 8px 12px; border: none; font-size: 14px; margin-right: 6px; border-radius: 6px; color: white;}
+        .center-btn { background: #555; } .center-btn:hover { background: #777; }
+        .vis-btn { background: #335533; } .vis-btn.hidden-state { background: #553333; }
+        .del-btn { background: #661111; padding: 8px 12px; border: none; font-size: 14px; border-radius: 6px; color:white;}
+        
+        .pj-only { display: none !important; }
+        body.pj-mode-active .pj-only { display: flex !important; }
+        
+        .pj-tool { background: #4a1515; border-color: #7a2525; }
+        body.pj-mode-active .pj-tool { display: inline-flex; }
+
+        .init-item { display: flex; justify-content: space-between; padding: 5px; background: #222; margin-bottom: 2px; border-radius: 4px; font-size: 13px; border-left: 3px solid transparent;}
+        .init-item.active-turn { border-left-color: #00ffcc; background: #1a3333; font-weight: bold; }
+        
+        .dice-grid { display: flex; flex-wrap: wrap; gap: 4px; justify-content: space-between; }
+        .dice-btn { flex: 1 1 22%; min-width: 45px; padding: 10px 5px; font-weight: bold; background: #444; text-align: center; }
+        .weather-btn { flex: 1 1 45%; padding: 10px; text-align: center; }
+        
+        #ui-fab { position: fixed; bottom: 20px; left: 20px; width: 56px; height: 56px; border-radius: 50%; background: #333; border: 2px solid #555; color: white; font-size: 24px; z-index: 10000; cursor: pointer; box-shadow: 0 4px 15px rgba(0,0,0,0.7); display: none; align-items: center; justify-content: center; transition: 0.3s; }
+        #ui-fab:active { transform: scale(0.9); }
+        body.ui-collapsed #ui-fab { display: flex; }
+
+        body.ui-mini .btn-text { display: none; }
+        /* Skryje panely kromě plovoucích oken */
+        body.ui-collapsed .panel:not(.modal) { opacity: 0; pointer-events: none; transform: scale(0.95); }
+        
+        ::-webkit-scrollbar { width: 10px; }
+        ::-webkit-scrollbar-track { background: #222; border-radius: 5px; }
+        ::-webkit-scrollbar-thumb { background: #555; border-radius: 5px; }
+
+        /* AI Loader Spinner */
+        .spinner { border: 4px solid rgba(255,255,255,0.1); width: 36px; height: 36px; border-radius: 50%; border-left-color: #007bff; animation: spin 1s linear infinite; margin-bottom: 10px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div id="ui-fab" title="Zobrazit rozhraní">⚙️</div>
+
+    <!-- HORNÍ LIŠTA -->
+    <div id="top-bar" class="panel">
+        <div class="btn-group">
+            <!-- LOGO -->
+            <div id="main-logo" style="display:flex; align-items:center; font-weight:900; font-size:16px; color:var(--accent); padding-right:10px; border-right:1px solid #555; margin-right:5px; height: 100%;">🍺 TT</div>
+            
+            <select id="floor-select" style="font-weight: bold; background: #222; max-width: 150px;"></select>
+            <button id="btn-toggle-maps" title="Správa Map a Uložení">🗺️</button>
+            <button id="btn-toggle-settings" title="Nastavení">⚙️</button>
+        </div>
+        
+        <div class="btn-group">
+            <button id="btn-scale-calib" disabled>📐 <span class="btn-text">Kalibrace</span></button>
+            <div style="width: 1px; background: #555; height: 20px; margin: 0 5px;"></div>
+            
+            <button id="btn-toggle-entities" title="Zobrazit okno entit na mapě">👁️‍🗨️ <span class="btn-text">Entity</span></button>
+            <button id="btn-toggle-init" title="Iniciativa">⚔️ <span class="btn-text">Boj</span></button>
+            <button id="btn-toggle-dice" title="Kostky">🎲 <span class="btn-text">Hod</span></button>
+            <button id="btn-toggle-env" title="Mřížka a Počasí">🌲 <span class="btn-text">Prostředí</span></button>
+            <div style="width: 1px; background: #555; height: 20px; margin: 0 5px;"></div>
+
+            <button id="btn-pj-mode" title="Režim pro Pána Jeskyně">👁️ <span class="btn-text">PJ VYP</span></button>
+            <button id="btn-install-pwa" style="display:none; background: #28a745; color: white;" title="Instalovat jako aplikaci">📱 <span class="btn-text">Instalovat</span></button>
+            
+            <button id="btn-collapse-ui" title="Skrýt celé rozhraní">👁️‍🗨️</button>
+            <button id="btn-fullscreen" title="Na celou obrazovku">🔲</button>
+        </div>
+    </div>
+
+    <!-- ZOOM OVLÁDÁNÍ vpravo dole -->
+    <div id="zoom-controls">
+        <button id="btn-zoom-in">+</button>
+        <button id="btn-center-map" title="Vycentrovat mapu do původní velikosti" style="font-size: 20px; font-weight: bold;">C</button>
+        <button id="btn-zoom-out">-</button>
+    </div>
+
+    <!-- SPODNÍ/LEVÁ LIŠTA (Nástroje) - Odlehčeno -->
+    <div id="tools-bar" class="panel">
+        <button id="tool-move" class="active">✋ <span class="btn-text">Pohyb</span></button>
+        <div class="separator-h"></div>
+        
+        <button id="tool-fog-brush">👁️ <span class="btn-text">Odkrýt</span></button>
+        <button id="btn-toggle-fog-all">⬜ <span class="btn-text">Vše</span></button>
+        <div class="separator-h"></div>
+        
+        <button id="tool-measure">📏 <span class="btn-text">Měřit</span></button>
+        <button id="tool-template">✨ <span class="btn-text">Kouzla</span></button>
+        <button id="tool-player-draw">🖍️ <span class="btn-text">Kresba</span></button>
+        <button id="btn-auto-reveal">🔦 <span class="btn-text">Auto</span></button>
+
+        <div id="sub-tools">
+            <div id="set-fog-brush" class="setting-group">
+                <div style="display:flex; gap: 5px; width: 100%; align-items: center;">
+                    <button id="btn-fog-shape-toggle" style="padding: 10px; font-size: 18px; flex:0;" title="Přepnout tvar štětce">⏺</button>
+                    <input type="range" id="brush-size" class="vertical-slider" min="10" max="300" value="60" style="flex:1;" title="Velikost štětce">
+                </div>
+            </div>
+            <div id="set-template" class="setting-group">
+                <select id="template-shape"><option value="cone">Kužel</option><option value="sphere">Koule</option><option value="cube">Krychle</option><option value="line">Paprsek</option></select>
+            </div>
+            <div id="set-player-draw" class="setting-group">
+                <input type="color" id="pd-color" value="#ffff00">
+                <input type="range" id="pd-size" min="2" max="50" value="6">
+                <button id="btn-pd-erase">Guma: VYP</button>
+                <button id="btn-pd-clear" style="background:#800;">Smazat Vše</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- NOVÉ OKNO: NÁSTROJE PJ -->
+    <div id="pj-tools-window" class="floating-window pj-only" style="top: 120px; left: 100px; width: 340px;">
+        <div class="win-header">
+            <span>🛠️ Nástroje PJ</span>
+            <div class="win-controls">
+                <span class="win-drag" title="Přetáhnout okno">⏺</span>
+            </div>
+        </div>
+        <div class="win-content">
+            <div style="display: flex; flex-wrap: wrap; gap: 5px;">
+                <button id="tool-pj-wall" class="pj-tool" title="Neprostupné zdi pro světlo" style="flex: 1 1 30%;">🧱 Zdi</button>
+                <button id="tool-pj-draw" class="pj-tool" style="flex: 1 1 30%;">✍️ Tajně</button>
+                <button id="tool-pj-erase" class="pj-tool" style="flex: 1 1 30%;">🧽 Guma</button>
+                <button id="tool-pj-pin" class="pj-tool" style="flex: 1 1 30%;">📍 Pin</button>
+                <button id="tool-pj-text" class="pj-tool" style="flex: 1 1 30%;">🔤 Text</button>
+                <button id="tool-pj-stamp" class="pj-tool" style="flex: 1 1 30%;">🖼️ Razítko</button>
+            </div>
+            
+            <div style="width: 100%; height: 1px; background: #555; margin: 5px 0;"></div>
+
+            <div id="pj-sub-tools">
+                <div id="set-pj-wall" class="setting-group">
+                    <select id="wall-shape" style="width:100%; margin-bottom: 2px;">
+                        <option value="line">Úsečka (Zeď)</option>
+                        <option value="rect">Obdélník (Místnost)</option>
+                        <option value="circle">Kruh (Věž)</option>
+                        <option value="freehand">Volná ruka (Jeskyně)</option>
+                    </select>
+                    <div style="display:flex; gap: 5px; width: 100%;">
+                        <button id="btn-wall-undo" style="flex:1; background:#555; padding:8px;">↩️ Zpět</button>
+                        <button id="btn-wall-clear" style="flex:1; background:#8b0000; padding:8px;">🗑️ Vše</button>
+                    </div>
+                </div>
+
+                <div id="set-pj-draw" class="setting-group">
+                    <select id="pj-shape">
+                        <option value="freehand_round">Štětec</option>
+                        <option value="freehand_square">Hranatý</option>
+                        <option value="rect">Obdélník</option>
+                        <option value="circle">Kruh</option>
+                        <option value="line">Úsečka</option>
+                    </select>
+                    <input type="color" id="pj-color" value="#000000">
+                    <input type="range" id="pj-size" min="2" max="200" value="30">
+                </div>
+                
+                <div id="set-pj-text" class="setting-group">
+                    <input type="color" id="pj-text-color" value="#ff00ff">
+                    <input type="number" id="pj-text-size" value="30" style="width:100%;">
+                </div>
+                
+                <div id="set-pj-stamp" class="setting-group">
+                    <select id="pj-stamp-lib" style="width:100%;">
+                        <option value="custom">Vlastní...</option>
+                        <option value="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='40' fill='green'/></svg>">🌳 Strom</option>
+                        <option value="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect x='20' y='30' width='60' height='40' fill='brown'/><circle cx='30' cy='70' r='10' fill='black'/><circle cx='70' cy='70' r='10' fill='black'/></svg>">🛒 Vůz</option>
+                        <option value="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><polygon points='50,10 10,90 90,90' fill='orange'/></svg>">⛺ Stan</option>
+                        <option value="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='20' r='15' fill='white'/><rect x='40' y='35' width='20' height='40' fill='blue'/><line x1='40' y1='40' x2='20' y2='60' stroke='blue' stroke-width='10'/><line x1='60' y1='40' x2='80' y2='60' stroke='blue' stroke-width='10'/></svg>">👤 Panáček</option>
+                    </select>
+                    <label class="btn-label" style="width:100%;">
+                        📁 Nahraj <input type="file" id="pj-stamp-loader" accept="image/*">
+                    </label>
+                    <span id="pj-stamp-name" style="display:none;"></span>
+                    <label style="font-size:11px;">Velikost:</label> <input type="range" id="pj-stamp-size" min="20" max="300" value="60">
+                    <label style="font-size:11px;">Rotace:</label> <input type="range" id="pj-stamp-rot" min="0" max="360" value="0">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Nové plovoucí okno: SPRÁVA MAP -->
+    <div id="maps-window" class="floating-window" style="top: 80px; left: 60px; width: 580px; max-width: 95vw; max-height: 85vh; padding: 0;">
+        <div class="win-header" style="flex-shrink: 0; padding: 10px 15px;">
+            <span>🗺️ Správa Map a Dat</span>
+            <div class="win-controls">
+                <span class="win-drag" title="Přetáhnout okno">⏺</span>
+                <button class="win-close" title="Zavřít">✖</button>
+            </div>
+        </div>
+        <div class="win-content" style="flex-grow: 1; padding: 12px 15px; gap: 8px;">
+            <h4 style="margin: 0; color: var(--accent);">Kampaň</h4>
+            <input type="text" id="camp-name" placeholder="Název vaší kampaně..." style="font-size: 15px; font-weight:bold; width: 100%; padding: 6px;">
+            <textarea id="camp-desc" rows="3" placeholder="Popis nebo rychlé odkazy..." style="width: 100%; padding: 6px; resize: vertical;"></textarea>
+            
+            <div style="width: 100%; height: 1px; background: #555; margin: 2px 0;"></div>
+
+            <h4 style="margin: 0; color: var(--accent);">Patra (Mapy)</h4>
+            <div style="display: flex; flex-direction: column; gap: 5px;">
+                <div style="display: flex; gap: 5px;">
+                    <label class="btn-label" title="Nahrát obrázek/video pro tuto mapu" style="flex: 1; margin: 0; background: #222; border-color: #555; padding: 8px; font-size: 13px;">
+                        📁 Nahrát podklad
+                        <input type="file" id="map-loader" accept="image/*,video/mp4,video/webm">
+                    </label>
+                    <button id="btn-edit-floor" style="flex:1; padding: 8px; font-size: 13px;" title="Přejmenovat aktuální mapu">✏️ Přejmenovat</button>
+                </div>
+                <div style="display: flex; gap: 5px;">
+                    <button id="btn-add-floor" style="flex:1; background: #0056b3; padding: 8px; font-size: 13px;" title="Přidat prázdnou mapu">➕ Nová</button>
+                    <button id="btn-del-floor" style="flex:1; background: #661111; padding: 8px; font-size: 13px;" title="Smazat aktuální mapu">🗑️ Smazat</button>
+                </div>
+            </div>
+
+            <div style="width: 100%; height: 1px; background: #555; margin: 2px 0;"></div>
+            
+            <h4 style="margin: 0; color: var(--accent);">Ukládání a Načítání</h4>
+            <div style="display: flex; flex-direction: column; gap: 5px;">
+                <div style="display: flex; gap: 5px;">
+                    <button id="btn-save-floor" title="Uložit jen toto jediné patro (Export)" disabled style="flex:1; padding: 8px; font-size: 13px;">💾 Uložit patro</button>
+                    <button id="btn-save" title="Uložit celou kampaň do souboru (Záloha)" disabled style="flex:1; padding: 8px; font-size: 13px;">💾 Uložit kampaň</button>
+                </div>
+                <label class="btn-label" id="lbl-load" style="width: 100%; background: #222; padding: 8px; margin: 0; font-size: 13px;">
+                    📂 Načíst hru ze souboru (.json)
+                    <input type="file" id="state-loader" accept=".json">
+                </label>
+            </div>
+        </div>
+        <div style="background: #222; padding: 10px 15px; border-top: 1px solid #444; flex-shrink: 0; border-radius: 0 0 8px 8px;">
+            <button id="btn-reset-autosave" style="background:var(--danger); width:100%; padding: 10px; font-weight:bold;">🗑️ Smazat rozehranou hru (Reset)</button>
+        </div>
+    </div>
+
+    <!-- Nové plovoucí okno: NASTAVENÍ -->
+    <div id="settings-window" class="floating-window" style="top: 100px; left: 50px; width: 340px;">
+        <div class="win-header">
+            <span>⚙️ Nastavení</span>
+            <div class="win-controls">
+                <span class="win-drag" title="Přetáhnout okno">⏺</span>
+                <button class="win-close" title="Zavřít">✖</button>
+            </div>
+        </div>
+        <div class="win-content">
+            <div style="display: flex; gap: 5px;">
+                <button id="btn-lang" title="Jazyk" style="flex: 1;">Jazyk: CZ</button>
+                <button id="btn-mini-ui" title="Zmenšit texty tlačítek" style="flex: 1;">🗜️ Zmenšit UI</button>
+            </div>
+            
+            <h4 style="margin: 10px 0 0 0;">TavernTable (v5.4 ✨)</h4>
+            <div style="background:#222; padding:10px; border-radius:4px; font-size:12px; color:#ccc;">
+                - <b>Plovoucí PJ okno:</b> Nástroje PJ (Zdi, Razítka, Texty) se přesunuly do plovoucího okna pro úsporu místa na tabletu.<br>
+                - <b>Dynamická viditelnost (Line of Sight):</b> Nový PJ nástroj "Zdi" (🧱) ti umožní nakreslit neprostupné překážky. Žetony v Auto režimu za ně světlem neproniknou!<br>
+            </div>
+        </div>
+    </div>
+
+    <!-- PLOVOUCÍ OKNA (Draggable) -->
+    <div id="init-window" class="floating-window" style="top: 80px; left: 100px;">
+        <div class="win-header">
+            <span>⚔️ Iniciativa</span>
+            <div class="win-controls">
+                <span class="win-drag" title="Přetáhnout okno">⏺</span>
+                <button class="win-close" title="Zavřít">✖</button>
+            </div>
+        </div>
+        <div class="win-content">
+            <button id="btn-next-turn" style="padding: 6px; font-size:12px; background: var(--accent);">Další kolo ⏭️</button>
+            <div id="init-list" style="display: flex; flex-direction: column;"></div>
+        </div>
+    </div>
+
+    <div id="dice-window" class="floating-window" style="top: 150px; left: 120px; width: 320px;">
+        <div class="win-header">
+            <span>🎲 Kostky</span>
+            <div class="win-controls">
+                <span class="win-drag" title="Přetáhnout okno">⏺</span>
+                <button class="win-close" title="Zavřít">✖</button>
+            </div>
+        </div>
+        <div class="win-content">
+            <div style="display:flex; align-items:center; gap:5px; flex-wrap: wrap;">
+                <label style="font-size:12px;">Počet:</label>
+                <input type="number" id="dice-count" value="1" min="1" max="100" style="width: 50px;">
+                <label style="font-size:12px;">Modifikátor (+/-):</label>
+                <input type="number" id="dice-mod" value="0" style="width: 50px;">
+            </div>
+            <div class="dice-grid">
+                <button class="dice-btn" data-dice="2">D2</button>
+                <button class="dice-btn" data-dice="4">D4</button>
+                <button class="dice-btn" data-dice="6">D6</button>
+                <button class="dice-btn" data-dice="8">D8</button>
+                <button class="dice-btn" data-dice="10">D10</button>
+                <button class="dice-btn" data-dice="12">D12</button>
+                <button class="dice-btn" data-dice="20">D20</button>
+                <button class="dice-btn" data-dice="100">D100</button>
+            </div>
+            <div style="margin-top:5px; font-size:12px; color:#aaa;">Historie hodu:</div>
+            <div id="dice-result" style="display:flex; flex-direction:column; gap:4px; padding:5px; background:#111; border-radius:4px; min-height:80px;"></div>
+        </div>
+    </div>
+
+    <div id="env-window" class="floating-window" style="top: 200px; left: 140px; width: 320px;">
+        <div class="win-header">
+            <span>🌲 Prostředí a Mřížka</span>
+            <div class="win-controls">
+                <span class="win-drag" title="Přetáhnout okno">⏺</span>
+                <button class="win-close" title="Zavřít">✖</button>
+            </div>
+        </div>
+        <div class="win-content">
+            <h4 style="margin: 0 0 5px 0; color: var(--accent);"># Nastavení Mřížky</h4>
+            <div style="display: flex; flex-direction: column; gap: 5px;">
+                <button id="btn-env-grid-off" class="active" style="width: 100%;" disabled>❌ Mřížka: Vypnuta</button>
+                <div style="display: flex; gap: 5px;">
+                    <button id="btn-grid-square" style="flex:1;" disabled># Čtverce</button>
+                    <button id="btn-grid-hex" style="flex:1;" disabled>⬡ Hexagony</button>
+                </div>
+            </div>
+            
+            <div style="width: 100%; height: 1px; background: #555; margin: 10px 0;"></div>
+            
+            <h4 style="margin: 0 0 5px 0; color: var(--accent);">☁️ Počasí a Atmosféra</h4>
+            <div style="display: flex; flex-direction: row; flex-wrap: wrap; gap: 5px;">
+                <button class="weather-btn active" data-w="none" style="width: 100%; padding: 16px; font-size: 16px; font-weight: bold; background: #0056b3;">☀️ Vypnuto (Čisto)</button>
+                <button class="weather-btn" data-w="night">🌙 Noc</button>
+                <button class="weather-btn" data-w="rain">🌧️ Déšť</button>
+                <button class="weather-btn" data-w="snow">❄️ Sníh</button>
+                <button class="weather-btn" data-w="ash">💨 Popel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- UPRAVENO: OKNO ENTIT (Přidán filtr knihovny a upraveny paddingy pro snazší scrollování) -->
+    <div id="entities-window" class="floating-window" style="top: 80px; right: 20px; width: 360px;">
+        <div class="win-header">
+            <span>👁️‍🗨️ Žetony a Knihovna</span>
+            <div class="win-controls">
+                <span class="win-drag" title="Přetáhnout okno">⏺</span>
+                <button class="win-close" title="Zavřít">✖</button>
+            </div>
+        </div>
+        <div class="win-content" style="padding-top: 0;">
+            <div style="display:flex; border-bottom: 1px solid #555; margin-bottom: 5px; margin-top:10px;">
+                <button id="tab-entities" style="flex:1; background: var(--accent); border-radius: 4px 0 0 0;">Na mapě</button>
+                <button id="tab-library" class="pj-only" style="flex:1; background: #222; border-radius: 0 4px 0 0;">Knihovna</button>
+            </div>
+            <div id="view-entities">
+                <div style="border-bottom: 1px solid #555; padding-bottom: 10px;">
+                    <div class="btn-group" style="width: 100%; margin-bottom: 5px;">
+                        <button id="btn-add-entity" style="flex: 1; font-size: 14px; font-weight: bold; background: #0056b3;">➕ Přidat Entitu</button>
+                    </div>
+                </div>
+                <!-- Přidán padding-bottom aby nebylo schované poslední tlačítko -->
+                <div id="entities-list" style="display: flex; flex-direction: column; width: 100%; margin-top: 5px; overflow-y: auto; max-height: 55vh; padding-right: 5px; padding-bottom: 25px;"></div>
+            </div>
+            
+            <div id="view-library" class="pj-only" style="display:none; flex-direction: column;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px;">
+                    <p style="font-size: 11px; color:#aaa; margin: 0;">Kliknutím vlož na mapu.</p>
+                    <select id="library-filter" style="padding: 4px; font-size: 12px; max-width: 130px; background: #333; color: white; border-radius: 4px; border: 1px solid #555;">
+                        <option value="all">Zobrazit: Vše</option>
+                        <option value="hero,character,companion">Postavy</option>
+                        <option value="enemy">Nepřátelé</option>
+                        <option value="trap,spell">Pasti a Kouzla</option>
+                    </select>
+                </div>
+                <!-- Přidán padding-bottom aby nebylo schované poslední tlačítko -->
+                <div id="library-list" style="display: flex; flex-direction: column; width: 100%; overflow-y: auto; max-height: 50vh; padding-right: 5px; padding-bottom: 25px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODÁLY A OVERLAY -->
+    <div id="measurement-overlay">Vzdálenost: --</div>
+    <div id="notification-area"></div>
+
+    <!-- AI Loading Overlay -->
+    <div id="ai-loading" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.85); z-index: 9999; flex-direction:column; align-items:center; justify-content:center;">
+        <div class="spinner"></div>
+        <p style="color: #66b0ff; font-weight: bold; font-size: 18px; margin-top: 10px;">✨ Gemini AI přemýšlí...</p>
+    </div>
+
+    <div id="calib-modal" class="modal panel">
+        <h3 style="margin-top:0;" data-i18n="calibTitle">Kalibrace měřítka</h3>
+        <p style="font-size:13px; margin-bottom: 5px;">Zadej vzdálenost mezi body:</p>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <input type="number" id="calib-dist" value="1" step="0.1" style="width: 80px;">
+            <select id="calib-unit-select" style="flex-grow: 1;">
+                <option value="sq">5 ft / Čtverec (1,5 m)</option>
+                <option value="ft">1 foot / Stopa (0,3 m)</option>
+                <option value="m">Metr (1 m)</option>
+                <option value="mi">1 Míle (1,6 km)</option>
+                <option value="km">Kilometr (1 km)</option>
+                <option value="custom">Vlastní (např. kůň)...</option>
+            </select>
+            <input type="text" id="calib-unit-custom" placeholder="Název" style="display: none; width: 100%;">
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 15px;">
+            <button id="btn-calib-cancel" style="background:#555;" data-i18n="cancel">Zrušit</button>
+            <button id="btn-calib-save" style="background:var(--accent);" data-i18n="save">Uložit</button>
+        </div>
+    </div>
+
+    <div id="text-modal" class="modal panel">
+        <h3 style="margin-top:0;" id="text-modal-title">Text</h3>
+        <textarea id="pj-text-input" rows="4" style="width: 100%; resize: vertical;"></textarea>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 15px;">
+            <button id="btn-text-cancel" style="background:#555;">Zavřít</button>
+            <button id="btn-text-save" style="background:var(--accent);">Uložit</button>
+        </div>
+    </div>
+
+    <!-- PŘEPRACOVANÉ OKNO PRO NASTAVENÍ ENTITY (Holy Grail Layout) -->
+    <div id="token-modal" class="modal panel" style="width: 580px; max-width: 95vw; max-height: 85vh; padding: 0; gap: 0; overflow: hidden; flex-direction: column;">
+        
+        <!-- HLAVIČKA PEVNÁ -->
+        <div style="background: #222; padding: 12px 15px; border-bottom: 1px solid #444; font-weight: bold; font-size: 16px; border-radius: 8px 8px 0 0; flex-shrink: 0;">
+            ⚙️ Nastavení entity
+        </div>
+
+        <!-- TĚLO SKROLOVACÍ -->
+        <div style="padding: 15px; overflow-y: auto; -webkit-overflow-scrolling: touch; flex-grow: 1; display: flex; flex-direction: column; gap: 12px;">
+            
+            <!-- AI Asistent -->
+            <div style="background: #1a1a2e; padding: 10px; border-radius: 6px; border: 1px solid #007bff;">
+                <label style="font-size: 12px; color: #66b0ff; font-weight: bold;">🤖 AI Asistent (Gemini API)</label>
+                <div style="display: flex; gap: 5px; margin-top: 5px;">
+                    <input type="text" id="token-ai-prompt" placeholder="Např: Zuřivý plamenný elementál..." style="flex: 1; border-color: #007bff; padding: 8px;">
+                    <button id="btn-token-ai-stats" style="background: #3a0ca3; color: white; padding: 8px 12px; font-size: 12px;" title="Vygeneruje atributy">✨ Staty</button>
+                    <button id="btn-token-ai-img" style="background: #7209b7; color: white; padding: 8px 12px; font-size: 12px;" title="Vygeneruje obrázek">✨ Portrét</button>
+                </div>
+            </div>
+
+            <!-- Základní info -->
+            <div style="display: flex; gap: 10px; background: #222; padding: 10px; border-radius: 6px; align-items: center;">
+                <div id="token-modal-preview" class="entity-preview" style="width: 50px; height: 50px; font-size: 24px; flex-shrink:0;"></div>
+                
+                <div style="display: flex; flex-direction: column; gap: 8px; flex-grow: 1;">
+                    <div style="display: flex; gap: 10px;">
+                        <select id="token-modal-type-sel" style="font-size:14px; font-weight:bold; background:#111; border:1px solid #555; color:white; outline:none; cursor:pointer; padding: 6px; border-radius: 4px; flex:1;">
+                            <option value="hero">👤 Hrdina</option>
+                            <option value="character">🗣️ Postava (NPC)</option>
+                            <option value="companion">🐺 Společník</option>
+                            <option value="enemy">👹 Nepřítel</option>
+                            <option value="trap">☠️ Past</option>
+                            <option value="spell">✨ Kouzlo</option>
+                        </select>
+                        <input type="text" id="token-modal-name" placeholder="Název (např. Skřet)" style="flex: 2; padding: 6px;">
+                    </div>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <label style="font-size:11px;">Barva:</label>
+                        <input type="color" id="token-modal-color" style="width: 30px; height: 26px;">
+                        <span style="font-size: 11px;">Obrázek:</span>
+                        <label class="btn-label" style="padding: 4px 8px; font-size: 11px; margin:0;">📁 Nahrát z iPadu<input type="file" id="token-modal-img-upload" accept="image/*"></label>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Atributy -->
+            <div style="display: flex; gap: 8px;">
+                <div style="flex:1;"><label style="font-size:11px;">HP:</label><input type="number" id="token-modal-hp" style="width: 100%; padding: 8px;"></div>
+                <div style="flex:1;"><label style="font-size:11px;">Max HP:</label><input type="number" id="token-modal-maxhp" style="width: 100%; padding: 8px;"></div>
+                <div style="flex:1;"><label style="font-size:11px;">AC (Obrana):</label><input type="number" id="token-modal-ac" style="width: 100%; padding: 8px;"></div>
+                <div style="flex:1;"><label style="font-size:11px;">Iniciativa:</label><input type="number" id="token-modal-init" style="width: 100%; padding: 8px;"></div>
+            </div>
+
+            <!-- Fyzické vlastnosti -->
+            <div style="display: flex; gap: 8px;">
+                <div style="flex:1;"><label style="font-size:11px;">Zadávat v:</label><select id="token-modal-unit" style="width: 100%; padding: 8px;"><option value="sq">Čtvercích</option><option value="ft">Stopách</option><option value="m">Metrech</option><option value="map">Jedn. mapy</option></select></div>
+                <div style="flex:1;"><label style="font-size:11px;">Velikost (průměr):</label><input type="number" id="token-modal-size" step="0.1" style="width: 100%; padding: 8px;"></div>
+                <div style="flex:1;"><label style="font-size:11px;">Viditelnost (do mlhy):</label><input type="number" id="token-modal-vision" step="0.5" style="width: 100%; padding: 8px;"></div>
+            </div>
+
+            <!-- Aury -->
+            <div style="display: flex; gap: 8px; border-top: 1px solid #555; padding-top: 10px;">
+                <div style="flex:2;"><label style="font-size:11px;">Aura (Dosah plošného efektu):</label><input type="number" id="token-modal-aura-size" step="0.5" value="0" style="width: 100%; padding: 8px;"></div>
+                <div style="flex:1;"><label style="font-size:11px;">Barva Aury:</label><input type="color" id="token-modal-aura-col" value="#00ffcc" style="width:100%; height: 36px;"></div>
+            </div>
+
+            <!-- Stavy a Poznámky -->
+            <label style="font-size:12px; border-top: 1px solid #555; padding-top: 10px;">Aktivní stavy (Conditions):</label>
+            <div class="status-checks" style="display: flex; flex-wrap: wrap; gap: 5px;">
+                <label style="font-size:11px; background:#222; padding:4px 6px; border-radius:4px; border: 1px solid #444;"><input type="checkbox" value="💥">💥 Zraněn</label>
+                <label style="font-size:11px; background:#222; padding:4px 6px; border-radius:4px; border: 1px solid #444;"><input type="checkbox" value="🛡️">🛡️ Štít</label>
+                <label style="font-size:11px; background:#222; padding:4px 6px; border-radius:4px; border: 1px solid #444;"><input type="checkbox" value="👁️‍🗨️">👁️‍🗨️ Neviditelnost</label>
+                <label style="font-size:11px; background:#222; padding:4px 6px; border-radius:4px; border: 1px solid #444;"><input type="checkbox" value="🔥">🔥 Hoří</label>
+                <label style="font-size:11px; background:#222; padding:4px 6px; border-radius:4px; border: 1px solid #444;"><input type="checkbox" value="☠️">☠️ Otráven</label>
+                <label style="font-size:11px; background:#222; padding:4px 6px; border-radius:4px; border: 1px solid #444;"><input type="checkbox" value="💫">💫 Omráčen</label>
+                <label style="font-size:11px; background:#222; padding:4px 6px; border-radius:4px; border: 1px solid #444;"><input type="checkbox" value="🕸️">🕸️ Zadržen</label>
+                <label style="font-size:11px; background:#222; padding:4px 6px; border-radius:4px; border: 1px solid #444;"><input type="checkbox" value="😱">😱 Vyděšen</label>
+            </div>
+            
+            <label style="font-size:12px;">Poznámky (Tajné pro PJ):</label>
+            <textarea id="token-modal-note" rows="2" style="font-size:12px; padding: 8px;"></textarea>
+        </div>
+
+        <!-- PATIČKA S TLAČÍTKY PEVNÁ (Vždy dole) -->
+        <div style="background: #222; padding: 12px 15px; border-top: 1px solid #444; border-radius: 0 0 8px 8px; flex-shrink: 0; display: flex; justify-content: space-between;">
+            <button id="btn-token-lib" style="background:#444; font-size:13px; border:1px solid #777;">💾 Jen do knihovny</button>
+            <div style="display:flex; gap: 8px;">
+                <button id="btn-token-cancel" style="background:#555;">Zrušit</button>
+                <button id="btn-token-save" style="background:var(--accent); font-weight:bold;">✔️ Vložit na mapu</button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- VIEWPORT -->
+    <div id="viewport">
+        <div id="canvas-container">
+            <canvas id="mapCanvas"></canvas>
+            <canvas id="gridCanvas"></canvas>
+            <canvas id="pjNotesCanvas"></canvas>
+            <canvas id="entitiesCanvas"></canvas>
+            <canvas id="fogCanvas"></canvas>
+            <canvas id="playerDrawCanvas"></canvas>
+            <canvas id="interactionCanvas"></canvas>
+            <canvas id="weatherCanvas"></canvas>
+        </div>
+    </div>
+
+    <script>
+        // --- API GEMINI INTEGRATION ---
+        const apiKey = ""; // API key is populated automatically by the environment
+
+        async function fetchWithRetry(url, options, maxRetries = 5) {
+            let delays = [1000, 2000, 4000, 8000, 16000];
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) throw new Error(`HTTP chyba! status: ${response.status}`);
+                    return await response.json();
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                    await new Promise(r => setTimeout(r, delays[i]));
+                }
+            }
+        }
+
+        function showAILoading(show) {
+            const aiLoading = document.getElementById('ai-loading');
+            if (aiLoading) aiLoading.style.display = show ? 'flex' : 'none';
+        }
+
+        document.getElementById('btn-token-ai-stats')?.addEventListener('click', async () => {
+            const promptInput = document.getElementById('token-ai-prompt')?.value.trim();
+            if(!promptInput) return showAlert("Prosím zadej popis postavy/monstra.");
+            
+            showAILoading(true);
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+                const payload = {
+                    contents: [{ parts: [{ text: `Vytvoř herní D&D 5e statistiky pro: ${promptInput}. Dej mu smysluplné jméno podle popisu.` }] }],
+                    generationConfig: { 
+                        responseMimeType: "application/json",
+                        responseSchema: {
+                            type: "OBJECT",
+                            properties: {
+                                name: { type: "STRING" },
+                                hp: { type: "INTEGER" },
+                                maxhp: { type: "INTEGER" },
+                                ac: { type: "INTEGER" },
+                                init: { type: "INTEGER" },
+                                note: { type: "STRING", description: "Velmi stručný výtah hlavních útoků a schopností, ideálně max 2 věty." }
+                            }
+                        }
+                    }
+                };
+
+                const result = await fetchWithRetry(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const jsonText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                if(jsonText) {
+                    const stats = JSON.parse(jsonText);
+                    const nameEl = document.getElementById('token-modal-name');
+                    if (nameEl) nameEl.value = stats.name || promptInput;
+                    const hpEl = document.getElementById('token-modal-hp');
+                    if (hpEl) hpEl.value = stats.hp || 10;
+                    const maxhpEl = document.getElementById('token-modal-maxhp');
+                    if (maxhpEl) maxhpEl.value = stats.maxhp || stats.hp || 10;
+                    const acEl = document.getElementById('token-modal-ac');
+                    if (acEl) acEl.value = stats.ac || 10;
+                    const initEl = document.getElementById('token-modal-init');
+                    if (initEl) initEl.value = stats.init || 0;
+                    const noteEl = document.getElementById('token-modal-note');
+                    if (noteEl) noteEl.value = stats.note || '';
+                    showAlert("✨ Statistiky úspěšně vygenerovány!");
+                }
+            } catch (err) {
+                console.error(err);
+                showAlert("Chyba při komunikaci s AI.");
+            }
+            showAILoading(false);
+        });
+
+        document.getElementById('btn-token-ai-img')?.addEventListener('click', async () => {
+            const promptInput = document.getElementById('token-ai-prompt')?.value.trim();
+            if(!promptInput) return showAlert("Prosím zadej popis pro vygenerování obrázku.");
+            
+            showAILoading(true);
+            try {
+                const url = `https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict?key=${apiKey}`;
+                const imagePrompt = `Top-down digital art token portrait of a ${promptInput}, centered, highly detailed fantasy style, solid white background`;
+                const payload = {
+                    instances: [{ prompt: imagePrompt }],
+                    parameters: { sampleCount: 1 }
+                };
+
+                const result = await fetchWithRetry(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const base64Data = result.predictions?.[0]?.bytesBase64Encoded;
+                if(base64Data) {
+                    const imgSrc = `data:image/png;base64,${base64Data}`;
+                    const img = new Image();
+                    img.onload = () => {
+                        if(state.pendingTokenData) {
+                            state.pendingTokenData.imgSrc = imgSrc;
+                            state.pendingTokenData.img = img;
+                        } else if (state.editingTokenId) {
+                            const ent = state.entities.find(en => en.id === state.editingTokenId);
+                            if(ent) { ent.newImgSrc = imgSrc; ent.newImg = img; }
+                        }
+                        const prev = document.getElementById('token-modal-preview');
+                        if (prev) {
+                            prev.style.backgroundImage = `url('${imgSrc}')`;
+                            prev.style.backgroundColor = 'transparent';
+                            prev.innerText = '';
+                        }
+                        showAlert("✨ Portrét úspěšně vygenerován!");
+                    };
+                    img.src = imgSrc;
+                } else {
+                    showAlert("Obrázek se nepodařilo vygenerovat. Zkus to znovu.");
+                }
+            } catch (err) {
+                console.error(err);
+                showAlert("Chyba při komunikaci s Imagen AI.");
+            }
+            showAILoading(false);
+        });
+
+        // --- INDEXED DB (AUTOSAVE) ---
+        const dbName = "DnDVTTDatabase";
+        const storeName = "autosave";
+
+        function openDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(dbName, 1);
+                request.onupgradeneeded = (e) => { e.target.result.createObjectStore(storeName); };
+                request.onsuccess = (e) => resolve(e.target.result);
+                request.onerror = (e) => reject(e.target.error);
+            });
+        }
+
+        async function saveToIndexedDB(key, data) {
+            const db = await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readwrite');
+                tx.objectStore(storeName).put(data, key);
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        }
+
+        async function loadFromIndexedDB(key) {
+            const db = await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readonly');
+                const request = tx.objectStore(storeName).get(key);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(tx.error);
+            });
+        }
+
+        async function clearIndexedDB() {
+            const db = await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(storeName, 'readwrite');
+                tx.objectStore(storeName).clear();
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        }
+
+        // --- STREAMING_CHUNK:Defining language and main state object... ---
+        // --- LOKALIZACE (i18n) ---
+        const i18n = {
+            cz: { map: "Mapa", fog: "Mlha", reveal: "Odkrýt", hide: "Zahalit", fill: "Vše", measure: "Měřit", template: "Kouzla", pd: "Kresba", auto: "Auto", pin: "Pin", pjd: "Tajně", pje: "Guma", pjt: "Text", pjs: "Razítko", calibTitle: "Kalibrace měřítka", cancel: "Zrušit", save: "Uložit" },
+            en: { map: "Map", fog: "Fog", reveal: "Reveal", hide: "Hide", fill: "All", measure: "Ruler", template: "Spells", pd: "Draw", auto: "Auto", pin: "Pin", pjd: "Secret", pje: "Erase", pjt: "Text", pjs: "Stamp", calibTitle: "Scale Calibration", cancel: "Cancel", save: "Save" }
+        };
+
+        const unitRates = { 'ft': 0.3, 'sq': 1.5, 'm': 1.0, 'mi': 1600.0, 'km': 1000.0 };
+
+        // --- STAV ---
+        let state = {
+            lang: 'cz', floors: [], currentFloorIndex: 0, mapLoaded: false,
+            scale: 1, panX: 0, panY: 0, currentTool: 'move',
+            pxPerUnit: null, unitName: "čtverců", baseUnit: "sq", pxPerMeter: null, gridEnabled: false, gridType: 'square',
+            isCalibrating: false, calibPoints: [], measurePoints: [], measureDistanceAcc: 0,
+            isPJMode: false, autoReveal: false, weather: 'none',
+            fogShape: 'circle', brushSize: 60, fogMode: 'reveal', templateShape: 'cone',
+            pdColor: '#ffff00', pdSize: 6, pdErase: false,
+            pjShape: 'freehand_round', pjColor: '#000000', pjBrushSize: 30, pjStampImage: null, pjStampRot: 0,
+            wallShape: 'line', currentWallPoints: [], wallHistory: [], walls: [],
+            pendingTextPos: null, editingPinId: null, pendingTokenData: null, editingTokenId: null,
+            lastX: 0, lastY: 0, hoverX: null, hoverY: null, isDrawingShape: false, shapeStartX: 0, shapeStartY: 0, shapeEndX: 0, shapeEndY: 0,
+            entities: [], selectedEntityId: null, isMovingEntity: false, isDragging: false,
+            initiativeTurnIndex: 0, library: [], diceHistory: []
+        };
+
+        // DOM
+        const viewport = document.getElementById('viewport'); const container = document.getElementById('canvas-container');
+        const mapCanvas = document.getElementById('mapCanvas'); const gridCanvas = document.getElementById('gridCanvas'); const pjNotesCanvas = document.getElementById('pjNotesCanvas');
+        const entitiesCanvas = document.getElementById('entitiesCanvas'); const fogCanvas = document.getElementById('fogCanvas'); const playerDrawCanvas = document.getElementById('playerDrawCanvas');
+        const intCanvas = document.getElementById('interactionCanvas'); const weatherCanvas = document.getElementById('weatherCanvas');
+        
+        const ctxMap = mapCanvas.getContext('2d', { willReadFrequently: true }); const ctxGrid = gridCanvas.getContext('2d'); const ctxPj = pjNotesCanvas.getContext('2d', { willReadFrequently: true });
+        const ctxEnt = entitiesCanvas.getContext('2d'); const ctxFog = fogCanvas.getContext('2d', { willReadFrequently: true }); const ctxPD = playerDrawCanvas.getContext('2d', { willReadFrequently: true });
+        const ctxInt = intCanvas.getContext('2d'); const ctxWea = weatherCanvas.getContext('2d');
+
+        let mapVideo = document.createElement('video');
+        mapVideo.loop = true; mapVideo.muted = true; mapVideo.autoplay = true; mapVideo.playsInline = true;
+
+        // --- MATEMATIKA PRO ZDI A GUMU ---
+        function distToSegmentSquared(p, v, w) {
+            let l2 = (w.x - v.x)**2 + (w.y - v.y)**2;
+            if (l2 === 0) return (p.x - v.x)**2 + (p.y - v.y)**2;
+            let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+            t = Math.max(0, Math.min(1, t));
+            return (p.x - (v.x + t * (w.x - v.x)))**2 + (p.y - (v.y + t * (w.y - v.y)))**2;
+        }
+
+        function eraseWalls(cx, cy, r) {
+            if (!state.walls || state.walls.length === 0) return;
+            let newWalls = [];
+            let changed = false;
+            
+            for (let w of state.walls) {
+                let A = w.p1; let B = w.p2;
+                let dx = B.x - A.x; let dy = B.y - A.y;
+                let L2 = dx*dx + dy*dy; let L = Math.sqrt(L2);
+                
+                if (L === 0) {
+                    if (Math.hypot(A.x - cx, A.y - cy) > r) newWalls.push(w); else changed = true;
+                    continue;
+                }
+                
+                let ux = dx / L; let uy = dy / L;
+                let acx = cx - A.x; let acy = cy - A.y;
+                let tc = acx * ux + acy * uy;
+                let px = A.x + tc * ux; let py = A.y + tc * uy;
+                let cp2 = (cx - px)**2 + (cy - py)**2;
+                let r2 = r * r;
+                
+                if (cp2 >= r2) {
+                    newWalls.push(w);
+                } else {
+                    let dt = Math.sqrt(r2 - cp2);
+                    let t1 = tc - dt; let t2 = tc + dt;
+                    if (t1 <= 0 && t2 >= L) { changed = true; continue; } // Entirely erased
+                    if (t1 < L && t2 > 0) {
+                        changed = true;
+                        if (t1 > 0) newWalls.push({ p1: {x: A.x, y: A.y}, p2: {x: A.x + t1*ux, y: A.y + t1*uy} });
+                        if (t2 < L) newWalls.push({ p1: {x: A.x + t2*ux, y: A.y + t2*uy}, p2: {x: B.x, y: B.y} });
+                    } else newWalls.push(w);
+                }
+            }
+            if (changed) { state.walls = newWalls; state.wallHistory = []; } // Smazani prepise historii, aby se neresetovaly rozpulene zdi
+        }
+
+        // --- STREAMING_CHUNK:Implementing grid logic and core initialization... ---
+        // --- MŘÍŽKA ---
+        window.drawGrid = function() {
+            ctxGrid.clearRect(0, 0, gridCanvas.width, gridCanvas.height);
+            if (!state.gridEnabled || !state.pxPerUnit || !state.mapLoaded) return;
+            let pSize = state.pxPerUnit;
+            if (state.baseUnit === 'ft') pSize = state.pxPerUnit * 5; 
+            if (state.baseUnit === 'm') pSize = state.pxPerUnit * 1.5;
+
+            if (pSize < 5) return; 
+
+            ctxGrid.strokeStyle = 'rgba(255,255,255,0.4)'; 
+            ctxGrid.lineWidth = Math.max(2, pSize / 30); 
+            ctxGrid.beginPath();
+
+            if (state.gridType === 'hex') {
+                let r = pSize / Math.sqrt(3);
+                let vertDist = 1.5 * r;       
+                let horizDist = pSize;            
+
+                let cols = Math.ceil(gridCanvas.width / horizDist) + 1;
+                let rows = Math.ceil(gridCanvas.height / vertDist) + 1;
+
+                for (let row = 0; row < rows; row++) {
+                    for (let col = 0; col < cols; col++) {
+                        let cx = col * horizDist + (row % 2 === 1 ? horizDist / 2 : 0);
+                        let cy = row * vertDist;
+
+                        for (let i = 0; i < 6; i++) {
+                            let angle_deg = 60 * i - 30; 
+                            let angle_rad = Math.PI / 180 * angle_deg;
+                            let x = cx + r * Math.cos(angle_rad);
+                            let y = cy + r * Math.sin(angle_rad);
+                            if (i === 0) ctxGrid.moveTo(x, y);
+                            else ctxGrid.lineTo(x, y);
+                        }
+                        ctxGrid.closePath();
+                    }
+                }
+            } else {
+                for (let x = 0; x < gridCanvas.width; x += pSize) { ctxGrid.moveTo(x, 0); ctxGrid.lineTo(x, gridCanvas.height); }
+                for (let y = 0; y < gridCanvas.height; y += pSize) { ctxGrid.moveTo(0, y); ctxGrid.lineTo(gridCanvas.width, y); }
+            }
+            ctxGrid.stroke();
+        };
+
+        window.panToEntity = function(id) {
+            const ent = state.entities.find(e => e.id === id); if (!ent) return;
+            state.panX = (viewport.clientWidth / 2) - (ent.x * state.scale);
+            state.panY = (viewport.clientHeight / 2) - (ent.y * state.scale);
+            updateTransform();
+        };
+
+        async function init() {
+            const savedLib = localStorage.getItem('dndVttLibrary');
+            if (savedLib) { try { state.library = JSON.parse(savedLib); } catch (e) {} }
+            updateLibraryUI(); setLang(state.lang);
+            updateDiceUI();
+
+            if (window.innerWidth <= 1024) {
+                document.body.classList.add('ui-mini');
+            }
+
+            try {
+                const autoSavedData = await loadFromIndexedDB('autosave_campaign');
+                if (autoSavedData && autoSavedData.floors && autoSavedData.floors.length > 0) {
+                    state.floors = autoSavedData.floors;
+                    updateFloorSelect();
+                    const floorSelect = document.getElementById('floor-select');
+                    if (floorSelect) floorSelect.selectedIndex = autoSavedData.currentFloorIndex || 0;
+                    loadFloorByIndex(autoSavedData.currentFloorIndex || 0);
+                    
+                    const slA = document.createElement('div');
+                    slA.className = 'alert-success'; slA.innerText = "Poslední hra automaticky načtena.";
+                    const notificationArea = document.getElementById('notification-area');
+                    if (notificationArea) notificationArea.appendChild(slA);
+                    setTimeout(() => { if(notificationArea && notificationArea.contains(slA)) slA.remove(); }, 3500);
+                    
+                    requestAnimationFrame(weatherLoop);
+                    return; 
+                }
+            } catch(e) { console.error("Autosave load failed", e); }
+
+            state.floors.push(createNewFloor('Patro 1 (Hlavní)'));
+            requestAnimationFrame(weatherLoop);
+        }
+
+        // --- AUTOSAVE LOGIKA ---
+        async function doAutosave() {
+            if (!state.mapLoaded && !state.floors[state.currentFloorIndex].isVideo) return;
+            saveCurrentFloorToMemory();
+            const cleanFloors = state.floors.map(f => { return { ...f, entities: f.entities.map(e => { const ce = {...e}; delete ce.img; return ce; }) }; });
+            const saveData = { type: 'campaign', floors: cleanFloors, currentFloorIndex: state.currentFloorIndex };
+            try { await saveToIndexedDB('autosave_campaign', saveData); } catch(e) { console.error("Autosave err", e); }
+        }
+        
+        setInterval(doAutosave, 20000);
+        window.addEventListener('beforeunload', () => { doAutosave(); });
+
+        document.getElementById('btn-reset-autosave')?.addEventListener('click', async () => {
+            if(confirm("Opravdu chcete smazat rozehranou kampaň a začít na čistém stole? Všechna patra zmizí.")) {
+                await clearIndexedDB();
+                location.reload(); 
+            }
+        });
+
+        // --- I18N ---
+        const langs = ['cz', 'en'];
+        document.getElementById('btn-lang')?.addEventListener('click', (e) => {
+            let idx = langs.indexOf(state.lang); state.lang = langs[(idx + 1) % langs.length];
+            e.target.innerText = `Jazyk: ${state.lang.toUpperCase()}`; setLang(state.lang);
+        });
+
+        function setLang(l) {
+            const d = i18n[l];
+            if(!d) return;
+            document.querySelectorAll('[data-i18n]').forEach(el => { el.innerText = d[el.getAttribute('data-i18n')] || el.innerText; });
+            const toolMove = document.querySelector('#tool-move .btn-text'); if(toolMove) toolMove.innerText = "Pohyb";
+            const toolFogBrushBtn = document.getElementById('tool-fog-brush'); 
+            if(toolFogBrushBtn) toolFogBrushBtn.innerHTML = (state.fogMode === 'reveal' ? '👁️ ' : '⚫ ') + `<span class="btn-text">${state.fogMode === 'reveal' ? d.reveal : d.hide}</span>`;
+            const isFilled = typeof fogIsFilled !== 'undefined' ? fogIsFilled : true;
+            const btnToggleFogAllBtn = document.getElementById('btn-toggle-fog-all'); 
+            if(btnToggleFogAllBtn) btnToggleFogAllBtn.innerHTML = (isFilled ? '⬜ ' : '⬛ ') + `<span class="btn-text">${d.fill}</span>`;
+            const toolMeasure = document.querySelector('#tool-measure .btn-text'); if(toolMeasure) toolMeasure.innerText = d.measure; 
+            const toolTemplate = document.querySelector('#tool-template .btn-text'); if(toolTemplate) toolTemplate.innerText = d.template;
+            const toolPlayerDraw = document.querySelector('#tool-player-draw .btn-text'); if(toolPlayerDraw) toolPlayerDraw.innerText = d.pd; 
+            const btnAutoReveal = document.querySelector('#btn-auto-reveal .btn-text'); if(btnAutoReveal) btnAutoReveal.innerText = d.auto;
+            const toolPjPin = document.querySelector('#tool-pj-pin .btn-text'); if(toolPjPin) toolPjPin.innerText = d.pin; 
+            const toolPjDraw = document.querySelector('#tool-pj-draw .btn-text'); if(toolPjDraw) toolPjDraw.innerText = d.pjd;
+            const toolPjErase = document.querySelector('#tool-pj-erase .btn-text'); if(toolPjErase) toolPjErase.innerText = d.pje; 
+            const toolPjText = document.querySelector('#tool-pj-text .btn-text'); if(toolPjText) toolPjText.innerText = d.pjt;
+            const toolPjStamp = document.querySelector('#tool-pj-stamp .btn-text'); if(toolPjStamp) toolPjStamp.innerText = d.pjs;
+            const toolPjWall = document.querySelector('#tool-pj-wall .btn-text'); if(toolPjWall) toolPjWall.innerText = "Zdi";
+        }
+
+        // --- STREAMING_CHUNK:Setting up windows, UI interactions and tools... ---
+        // --- UI & TLAČÍTKA A PLOVOUCÍ OKNA ---
+        let winZIndex = 100;
+        
+        function toggleWindow(winId, btnId) {
+            const win = document.getElementById(winId);
+            const btn = document.getElementById(btnId);
+            if (win && win.style.display === 'flex') {
+                win.style.display = 'none';
+            } else if (win) {
+                win.style.display = 'flex';
+                win.style.zIndex = ++winZIndex;
+            }
+        }
+
+        document.getElementById('btn-toggle-maps')?.addEventListener('click', () => toggleWindow('maps-window', 'btn-toggle-maps'));
+        document.getElementById('btn-toggle-settings')?.addEventListener('click', () => toggleWindow('settings-window', 'btn-toggle-settings'));
+
+        document.getElementById('btn-toggle-init')?.addEventListener('click', () => toggleWindow('init-window', 'btn-toggle-init'));
+        document.getElementById('btn-toggle-dice')?.addEventListener('click', () => toggleWindow('dice-window', 'btn-toggle-dice'));
+        document.getElementById('btn-toggle-env')?.addEventListener('click', () => toggleWindow('env-window', 'btn-toggle-env'));
+        document.getElementById('btn-toggle-entities')?.addEventListener('click', () => toggleWindow('entities-window', 'btn-toggle-entities'));
+        
+        // Zaviraci krizky
+        document.querySelectorAll('.win-close').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const win = e.target.closest('.floating-window');
+                if (win) win.style.display = 'none';
+            });
+        });
+
+        // Přetahování oken (Drag) POUZE za ⏺
+        let draggedWin = null, dragOffsetX = 0, dragOffsetY = 0;
+        document.querySelectorAll('.win-drag').forEach(handle => {
+            handle.addEventListener('pointerdown', e => {
+                draggedWin = handle.closest('.floating-window');
+                if (!draggedWin) return;
+                const rect = draggedWin.getBoundingClientRect();
+                dragOffsetX = e.clientX - rect.left;
+                dragOffsetY = e.clientY - rect.top;
+                draggedWin.style.zIndex = ++winZIndex;
+                handle.setPointerCapture(e.pointerId);
+                e.stopPropagation(); 
+            });
+            handle.addEventListener('pointermove', e => {
+                if (draggedWin) {
+                    draggedWin.style.left = (e.clientX - dragOffsetX) + 'px';
+                    draggedWin.style.top = (e.clientY - dragOffsetY) + 'px';
+                    draggedWin.style.right = 'auto'; 
+                    draggedWin.style.bottom = 'auto';
+                }
+            });
+            handle.addEventListener('pointerup', e => { if (draggedWin) { handle.releasePointerCapture(e.pointerId); draggedWin = null; } });
+            handle.addEventListener('pointercancel', e => { if (draggedWin) { handle.releasePointerCapture(e.pointerId); draggedWin = null; } });
+        });
+
+        // Mrizka prepinac v novem okne Prostredi
+        const btnGridOff = document.getElementById('btn-env-grid-off');
+        const btnGridSq = document.getElementById('btn-grid-square');
+        const btnGridHex = document.getElementById('btn-grid-hex');
+
+        function updateGridUI() {
+            if (btnGridOff) btnGridOff.style.background = !state.gridEnabled ? '#0056b3' : '#333';
+            if (btnGridSq) btnGridSq.style.background = (state.gridEnabled && state.gridType === 'square') ? '#0056b3' : '#333';
+            if (btnGridHex) btnGridHex.style.background = (state.gridEnabled && state.gridType === 'hex') ? '#0056b3' : '#333';
+        }
+
+        btnGridOff?.addEventListener('click', () => { state.gridEnabled = false; updateGridUI(); window.drawGrid(); });
+        btnGridSq?.addEventListener('click', () => { 
+            if (!state.pxPerUnit) { state.pxPerUnit = 70; showAlert("Zobrazuji výchozí mřížku. Pro přesnost zkalibruj mapu (📐)."); }
+            state.gridEnabled = true; state.gridType = 'square'; updateGridUI(); window.drawGrid(); 
+        });
+        btnGridHex?.addEventListener('click', () => { 
+            if (!state.pxPerUnit) { state.pxPerUnit = 70; showAlert("Zobrazuji výchozí mřížku. Pro přesnost zkalibruj mapu (📐)."); }
+            state.gridEnabled = true; state.gridType = 'hex'; updateGridUI(); window.drawGrid(); 
+        });
+
+        document.getElementById('btn-mini-ui')?.addEventListener('click', () => { document.body.classList.toggle('ui-mini'); });
+        document.getElementById('btn-collapse-ui')?.addEventListener('click', () => {
+            document.body.classList.toggle('ui-collapsed');
+            const fab = document.getElementById('ui-fab');
+            if(document.body.classList.contains('ui-collapsed')){
+                if (fab) { fab.innerText = '⚙️'; fab.style.background = 'var(--accent)'; }
+            } else {
+                if (fab) { fab.innerText = '👁️‍🗨️'; fab.style.background = '#333'; }
+            }
+        });
+        document.getElementById('ui-fab')?.addEventListener('click', () => {
+            const btnCollapse = document.getElementById('btn-collapse-ui');
+            if (btnCollapse) btnCollapse.click();
+        });
+
+        // Zoom a centrovani (Tlacitko C)
+        document.getElementById('btn-zoom-in')?.addEventListener('click', () => doZoom(1.2));
+        
+        document.getElementById('btn-center-map')?.addEventListener('click', () => {
+            if (!state.mapLoaded) return;
+            const w = mapCanvas.width;
+            const h = mapCanvas.height;
+            state.scale = Math.min(viewport.clientWidth / w, viewport.clientHeight / h);
+            state.panX = (viewport.clientWidth - w * state.scale) / 2;
+            state.panY = (viewport.clientHeight - h * state.scale) / 2;
+            updateTransform();
+        });
+
+        document.getElementById('btn-zoom-out')?.addEventListener('click', () => doZoom(1/1.2));
+        function doZoom(factor) {
+            const oldScale = state.scale; state.scale = Math.max(0.1, Math.min(state.scale * factor, 10));
+            const cx = viewport.clientWidth/2; const cy = viewport.clientHeight/2;
+            state.panX = cx - (cx - state.panX) * (state.scale / oldScale); state.panY = cy - (cy - state.panY) * (state.scale / oldScale);
+            updateTransform();
+        }
+
+        ['tab-entities', 'tab-library'].forEach(tab => {
+            document.getElementById(tab)?.addEventListener('click', () => {
+                const tabEnt = document.getElementById('tab-entities');
+                if (tabEnt) tabEnt.style.background = tab === 'tab-entities' ? 'var(--accent)' : '#222';
+                const tabLib = document.getElementById('tab-library');
+                if (tabLib) tabLib.style.background = tab === 'tab-library' ? 'var(--accent)' : '#222';
+                const viewEnt = document.getElementById('view-entities');
+                if (viewEnt) viewEnt.style.display = tab === 'tab-entities' ? 'flex' : 'none';
+                const viewLib = document.getElementById('view-library');
+                if (viewLib) viewLib.style.display = tab === 'tab-library' ? 'flex' : 'none';
+            });
+        });
+
+        // Nástroje Listeners
+        document.getElementById('brush-size')?.addEventListener('input', e => state.brushSize = parseInt(e.target.value));
+        
+        document.getElementById('btn-fog-shape-toggle')?.addEventListener('click', (e) => {
+            state.fogShape = state.fogShape === 'circle' ? 'square' : 'circle';
+            e.currentTarget.innerHTML = state.fogShape === 'circle' ? '⏺' : '⏹';
+        });
+
+        // Zdi akce
+        document.getElementById('wall-shape')?.addEventListener('change', e => state.wallShape = e.target.value);
+        document.getElementById('btn-wall-undo')?.addEventListener('click', () => {
+            if(state.walls && state.walls.length > 0 && state.wallHistory && state.wallHistory.length > 0) {
+                const count = state.wallHistory.pop();
+                state.walls.splice(-count, count); 
+                renderAll();
+            } else if (state.walls && state.walls.length > 0) {
+                state.walls.pop(); 
+                renderAll();
+            }
+        });
+        document.getElementById('btn-wall-clear')?.addEventListener('click', () => {
+            if(confirm("Opravdu smazat všechny neprostupné zdi na tomto patře?")) {
+                state.walls = [];
+                state.wallHistory = [];
+                renderAll();
+            }
+        });
+
+        document.getElementById('template-shape')?.addEventListener('change', e => state.templateShape = e.target.value);
+        
+        document.getElementById('pd-color')?.addEventListener('input', e => state.pdColor = e.target.value);
+        document.getElementById('pd-size')?.addEventListener('input', e => state.pdSize = parseInt(e.target.value));
+        document.getElementById('btn-pd-erase')?.addEventListener('click', (e) => { state.pdErase = !state.pdErase; e.target.innerText = state.pdErase ? "Guma: ZAP" : "Guma: VYP"; e.target.style.background = state.pdErase ? "#880000" : "#333"; });
+        document.getElementById('btn-pd-clear')?.addEventListener('click', () => { ctxPD.clearRect(0,0,playerDrawCanvas.width, playerDrawCanvas.height); });
+
+        document.getElementById('pj-shape')?.addEventListener('change', e => state.pjShape = e.target.value);
+        document.getElementById('pj-color')?.addEventListener('input', e => state.pjColor = e.target.value);
+        document.getElementById('pj-size')?.addEventListener('input', e => state.pjBrushSize = parseInt(e.target.value));
+        
+        document.getElementById('pj-stamp-lib')?.addEventListener('change', e => { if(e.target.value !== 'custom') { const img = new Image(); img.onload = () => state.pjStampImage = img; img.src = e.target.value; const n = document.getElementById('pj-stamp-name'); if (n) n.innerText = e.target.options[e.target.selectedIndex].text; }});
+        document.getElementById('pj-stamp-loader')?.addEventListener('change', e => { if (!e.target.files[0]) return; const r = new FileReader(); r.onload = (ev) => { const img = new Image(); img.onload = () => { state.pjStampImage = img; const n = document.getElementById('pj-stamp-name'); if (n) n.innerText = "Vlastní"; const sl = document.getElementById('pj-stamp-lib'); if (sl) sl.value = "custom"; }; img.src = ev.target.result; }; r.readAsDataURL(e.target.files[0]); });
+        document.getElementById('pj-stamp-rot')?.addEventListener('input', e => state.pjStampRot = parseInt(e.target.value));
+
+        // --- STREAMING_CHUNK:Configuring floor maps logic... ---
+        // --- MAPY (FLOORS) ---
+        function createNewFloor(name) { return { id: Date.now().toString(), name: name, mapDataUrl: null, fogDataUrl: null, pjNotesDataUrl: null, pdDataUrl: null, entities: [], walls: [], pxPerUnit: state.pxPerUnit, unitName: state.unitName, baseUnit: state.baseUnit, pxPerMeter: state.pxPerMeter, isVideo: false }; }
+        function saveCurrentFloorToMemory() {
+            if (state.floors.length === 0 || (!state.mapLoaded && !state.floors[state.currentFloorIndex].isVideo)) return;
+            const f = state.floors[state.currentFloorIndex];
+            if (!f.isVideo) f.mapDataUrl = mapCanvas.toDataURL('image/jpeg', 0.8);
+            f.fogDataUrl = fogCanvas.toDataURL('image/png');
+            f.pjNotesDataUrl = pjNotesCanvas.toDataURL('image/png');
+            f.pdDataUrl = playerDrawCanvas.toDataURL('image/png');
+            f.entities = [...state.entities]; 
+            f.walls = [...(state.walls || [])];
+            f.pxPerUnit = state.pxPerUnit; f.unitName = state.unitName; f.baseUnit = state.baseUnit; f.pxPerMeter = state.pxPerMeter;
+        }
+
+        document.getElementById('btn-add-floor')?.addEventListener('click', () => { if(state.floors.length>=5) return showAlert("Maximum je 5 map."); const name = prompt("Název mapy:", `Mapa ${state.floors.length + 1}`); if (!name) return; saveCurrentFloorToMemory(); state.floors.push(createNewFloor(name)); updateFloorSelect(); const fs = document.getElementById('floor-select'); if(fs) fs.selectedIndex = state.floors.length - 1; loadFloorByIndex(state.floors.length - 1); });
+        document.getElementById('btn-edit-floor')?.addEventListener('click', () => { const name = prompt("Nový název:", state.floors[state.currentFloorIndex].name); if (name) { state.floors[state.currentFloorIndex].name = name; updateFloorSelect(); const fs = document.getElementById('floor-select'); if(fs) fs.selectedIndex = state.currentFloorIndex; }});
+        document.getElementById('btn-del-floor')?.addEventListener('click', () => { if(state.floors.length<=1) return showAlert("Poslední mapu nelze smazat."); if(confirm("Opravdu smazat tuto mapu?")) { state.floors.splice(state.currentFloorIndex, 1); updateFloorSelect(); loadFloorByIndex(0); }});
+        document.getElementById('floor-select')?.addEventListener('change', (e) => { saveCurrentFloorToMemory(); loadFloorByIndex(parseInt(e.target.value)); });
+
+        function updateFloorSelect() { const sel = document.getElementById('floor-select'); if(!sel) return; sel.innerHTML = ''; state.floors.forEach((f, i) => { const opt = document.createElement('option'); opt.value = i; opt.innerText = f.name; sel.appendChild(opt); }); }
+
+        function loadFloorByIndex(index) {
+            state.currentFloorIndex = index; const f = state.floors[index]; mapVideo.pause();
+            if (f.isVideo && f.mapDataUrl) { loadMapVideoURL(f.mapDataUrl, f); } 
+            else if (f.mapDataUrl) { initMapImage(f.mapDataUrl, f.fogDataUrl, f); } 
+            else { [ctxMap, ctxFog, ctxPj, ctxPD].forEach(c => c.clearRect(0,0,mapCanvas.width,mapCanvas.height)); state.mapLoaded = false; state.entities = []; state.walls = []; renderAll(); showAlert("Patro je prázdné."); }
+        }
+
+        document.getElementById('map-loader')?.addEventListener('change', (e) => {
+            const f = e.target.files[0]; if(!f) return; const url = URL.createObjectURL(f);
+            if (f.type.startsWith('video/')) { loadMapVideoURL(url, null, true); } 
+            else { const r = new FileReader(); r.onload = (ev) => initMapImage(ev.target.result); r.readAsDataURL(f); }
+        });
+
+        function loadMapVideoURL(url, loadedState = null, isNew = false) {
+            mapVideo.src = url;
+            mapVideo.onloadedmetadata = () => {
+                const w = mapVideo.videoWidth; const h = mapVideo.videoHeight;
+                [mapCanvas, gridCanvas, pjNotesCanvas, entitiesCanvas, fogCanvas, playerDrawCanvas, intCanvas, weatherCanvas].forEach(c => { c.width = w; c.height = h; });
+                state.floors[state.currentFloorIndex].isVideo = true;
+                if(isNew) state.floors[state.currentFloorIndex].mapDataUrl = url;
+                
+                if(loadedState && loadedState.fogDataUrl) { const img = new Image(); img.onload=()=>{ ctxFog.clearRect(0,0,w,h); ctxFog.drawImage(img,0,0); finalizeMapLoad(w,h,loadedState); }; img.src=loadedState.fogDataUrl; }
+                else { fillFog(); finalizeMapLoad(w, h, loadedState); }
+                mapVideo.play(); requestAnimationFrame(renderVideoLoop);
+            };
+        }
+
+        function renderVideoLoop() { if (!mapVideo.paused && !mapVideo.ended && state.floors[state.currentFloorIndex].isVideo) { ctxMap.drawImage(mapVideo, 0, 0, mapCanvas.width, mapCanvas.height); requestAnimationFrame(renderVideoLoop); } }
+
+        function initMapImage(src, fogSrc = null, loadedState = null) {
+            state.floors[state.currentFloorIndex].isVideo = false;
+            const img = new Image();
+            img.onload = () => {
+                const w = img.width; const h = img.height;
+                [mapCanvas, gridCanvas, pjNotesCanvas, entitiesCanvas, fogCanvas, playerDrawCanvas, intCanvas, weatherCanvas].forEach(c => { c.width = w; c.height = h; });
+                ctxMap.clearRect(0,0,w,h); ctxMap.drawImage(img, 0, 0);
+                if (fogSrc) { const fogImg = new Image(); fogImg.onload = () => { ctxFog.clearRect(0,0,w,h); ctxFog.drawImage(fogImg, 0, 0); finalizeMapLoad(w, h, loadedState); }; fogImg.src = fogSrc; } 
+                else { fillFog(); finalizeMapLoad(w, h, loadedState); }
+            }; img.src = src;
+        }
+
+        function finalizeMapLoad(w, h, loadedState) {
+            state.mapLoaded = true; 
+            const btnSave = document.getElementById('btn-save'); if(btnSave) btnSave.disabled = false; 
+            const btnSaveFloor = document.getElementById('btn-save-floor'); if(btnSaveFloor) btnSaveFloor.disabled = false; 
+            const btnScaleCalib = document.getElementById('btn-scale-calib'); if(btnScaleCalib) btnScaleCalib.disabled = false; 
+            const btnGridOff = document.getElementById('btn-env-grid-off'); if(btnGridOff) btnGridOff.disabled = false;
+            const btnGridSquare = document.getElementById('btn-grid-square'); if(btnGridSquare) btnGridSquare.disabled = false;
+            const btnGridHex = document.getElementById('btn-grid-hex'); if(btnGridHex) btnGridHex.disabled = false;
+
+            ctxPj.clearRect(0, 0, w, h); ctxPD.clearRect(0, 0, w, h);
+            
+            if (loadedState) {
+                if (loadedState.pjNotesDataUrl) { const i = new Image(); i.onload=()=>ctxPj.drawImage(i,0,0); i.src=loadedState.pjNotesDataUrl; }
+                if (loadedState.pdDataUrl) { const i = new Image(); i.onload=()=>ctxPD.drawImage(i,0,0); i.src=loadedState.pdDataUrl; }
+                
+                state.pxPerUnit = loadedState.pxPerUnit; state.baseUnit = loadedState.baseUnit || "sq"; state.unitName = loadedState.unitName || "čtverců"; state.pxPerMeter = loadedState.pxPerMeter || null;
+                if (!loadedState.id) { state.scale = loadedState.scale || state.scale; state.panX = loadedState.panX || state.panX; state.panY = loadedState.panY || state.panY; }
+                state.entities = []; loadedState.entities.forEach(ent => { 
+                    if (ent.imgSrc) {
+                        const img = new Image(); img.onload = () => { updateEntitiesUI(); updateInitUI(); renderAll(); }; img.src = ent.imgSrc; ent.img = img;
+                    }
+                    ent.vision = ent.vision || 0; state.entities.push(ent); 
+                });
+                state.walls = loadedState.walls || [];
+                document.querySelectorAll('.unit-label').forEach(el => el.innerText = state.unitName);
+            } else {
+                if(state.floors.length <= 1) { state.scale = Math.min(viewport.clientWidth / w, viewport.clientHeight / h); state.panX = (viewport.clientWidth - w * state.scale) / 2; state.panY = (viewport.clientHeight - h * state.scale) / 2; }
+                state.entities = []; state.pxPerUnit = null; state.pxPerMeter = null; state.walls = [];
+            }
+            updateTransform(); updateEntitiesUI(); updateInitUI(); window.drawGrid(); renderAll(); switchTool('move');
+        }
+
+        // --- STREAMING_CHUNK:Configuring Line of Sight and Fog of War... ---
+        // --- LINE OF SIGHT (RAYCASTING) ---
+        function getSightPolygon(cx, cy, radius) {
+            let walls = [...(state.walls || [])];
+            if (walls.length === 0) return null;
+            
+            let minX = cx - radius, maxX = cx + radius;
+            let minY = cy - radius, maxY = cy + radius;
+            walls.push({p1: {x: minX, y: minY}, p2: {x: maxX, y: minY}});
+            walls.push({p1: {x: maxX, y: minY}, p2: {x: maxX, y: maxY}});
+            walls.push({p1: {x: maxX, y: maxY}, p2: {x: minX, y: maxY}});
+            walls.push({p1: {x: minX, y: maxY}, p2: {x: minX, y: minY}});
+
+            let points = [];
+            for(let w of walls) {
+                points.push(w.p1, w.p2);
+            }
+
+            let uniqueAngles = [];
+            for(let p of points) {
+                let angle = Math.atan2(p.y - cy, p.x - cx);
+                uniqueAngles.push(angle - 0.0001, angle, angle + 0.0001);
+            }
+
+            let intersects = [];
+            for(let angle of uniqueAngles) {
+                let dx = Math.cos(angle);
+                let dy = Math.sin(angle);
+                
+                let closestIntersect = null;
+                let minT1 = Infinity;
+
+                for(let w of walls) {
+                    let r_px = w.p1.x, r_py = w.p1.y;
+                    let s_dx = w.p2.x - w.p1.x, s_dy = w.p2.y - w.p1.y;
+
+                    let T2 = dx * s_dy - dy * s_dx;
+                    if(Math.abs(T2) < 0.00001) continue; 
+
+                    let T1 = (r_px - cx)*s_dy - (r_py - cy)*s_dx;
+                    let t1 = T1 / T2; 
+
+                    let U1 = (r_px - cx)*dy - (r_py - cy)*dx;
+                    let u = U1 / T2;
+
+                    if(t1 > 0 && u >= 0 && u <= 1) {
+                        if(t1 < minT1) {
+                            minT1 = t1;
+                            closestIntersect = {x: cx + dx*t1, y: cy + dy*t1, angle: angle};
+                        }
+                    }
+                }
+                if(closestIntersect && minT1 <= radius) {
+                    intersects.push(closestIntersect);
+                } else {
+                    intersects.push({x: cx + dx*radius, y: cy + dy*radius, angle: angle});
+                }
+            }
+
+            intersects.sort((a,b) => a.angle - b.angle);
+            return intersects;
+        }
+
+        // --- MLHA ---
+        let fogIsFilled = true;
+        function fillFog() { ctxFog.globalCompositeOperation = 'source-over'; ctxFog.fillStyle = '#000000'; ctxFog.fillRect(0, 0, fogCanvas.width, fogCanvas.height); fogIsFilled = true; const btn = document.getElementById('btn-toggle-fog-all'); if(btn) btn.innerHTML = `⬜ <span class="btn-text">${i18n[state.lang].fill}</span>`; }
+        function clearFog() { ctxFog.clearRect(0, 0, fogCanvas.width, fogCanvas.height); fogIsFilled = false; const btn = document.getElementById('btn-toggle-fog-all'); if(btn) btn.innerHTML = `⬛ <span class="btn-text">${i18n[state.lang].fill}</span>`; }
+        document.getElementById('btn-toggle-fog-all')?.addEventListener('click', () => { if (fogIsFilled) clearFog(); else fillFog(); });
+        
+        function drawFogBrush(wx, wy, isReveal, customSize = null, useLoS = false) {
+            const size = customSize || state.brushSize; if(size <= 0) return;
+            ctxFog.save(); 
+            ctxFog.globalCompositeOperation = isReveal ? 'destination-out' : 'source-over';
+
+            if (useLoS && state.walls && state.walls.length > 0) {
+                const poly = getSightPolygon(wx, wy, size);
+                if(poly && poly.length > 0) {
+                    ctxFog.beginPath();
+                    ctxFog.moveTo(poly[0].x, poly[0].y);
+                    for(let i=1; i<poly.length; i++) ctxFog.lineTo(poly[i].x, poly[i].y);
+                    ctxFog.closePath();
+                    ctxFog.clip();
+                }
+            }
+
+            if (state.fogShape === 'square' && !customSize) { 
+                ctxFog.fillStyle = 'rgba(0,0,0,1)'; 
+                ctxFog.fillRect(wx - size, wy - size, size * 2, size * 2); 
+            } else { 
+                const g = ctxFog.createRadialGradient(wx, wy, 0, wx, wy, size); 
+                g.addColorStop(0, 'rgba(0,0,0,1)'); 
+                g.addColorStop(0.8, 'rgba(0,0,0,0.8)'); 
+                g.addColorStop(1, 'rgba(0,0,0,0)'); 
+                ctxFog.fillStyle = g; 
+                ctxFog.beginPath(); 
+                ctxFog.arc(wx, wy, size, 0, Math.PI * 2); 
+                ctxFog.fill(); 
+            }
+            ctxFog.restore();
+        }
+
+        // --- KRESBY PJ A HRÁČ ---
+        function drawPjNote(x1, y1, x2, y2, isDraw) {
+            ctxPj.save(); ctxPj.globalCompositeOperation = isDraw ? 'source-over' : 'destination-out'; ctxPj.strokeStyle = isDraw ? state.pjColor : 'rgba(0,0,0,1)'; ctxPj.lineWidth = state.pjBrushSize; ctxPj.lineCap = state.pjShape === 'freehand_square' ? 'square' : 'round'; ctxPj.lineJoin = state.pjShape === 'freehand_square' ? 'miter' : 'round';
+            ctxPj.beginPath(); ctxPj.moveTo(x1, y1); ctxPj.lineTo(x2, y2); ctxPj.stroke(); ctxPj.restore();
+        }
+        function drawPlayerNote(x1, y1, x2, y2) {
+            ctxPD.save(); ctxPD.globalCompositeOperation = state.pdErase ? 'destination-out' : 'source-over'; ctxPD.strokeStyle = state.pdErase ? 'rgba(0,0,0,1)' : state.pdColor; ctxPD.lineWidth = state.pdErase ? state.pdSize*2 : state.pdSize; ctxPD.lineCap = 'round'; ctxPD.lineJoin = 'round';
+            ctxPD.beginPath(); ctxPD.moveTo(x1, y1); ctxPD.lineTo(x2, y2); ctxPD.stroke(); ctxPD.restore();
+        }
+
+        // --- PJ REŽIM & AUTO ---
+        const pjBtn = document.getElementById('btn-pj-mode');
+        pjBtn?.addEventListener('click', () => {
+            state.isPJMode = !state.isPJMode;
+            if(state.isPJMode) { 
+                document.body.classList.add('pj-mode-active'); 
+                pjBtn.classList.add('pj-active'); 
+                const txt = pjBtn.querySelector('.btn-text'); if(txt) txt.innerText = "PJ ZAP"; 
+                fogCanvas.style.opacity = 0.25; 
+                const pjToolsWin = document.getElementById('pj-tools-window');
+                if(pjToolsWin) { pjToolsWin.style.display = 'flex'; pjToolsWin.style.zIndex = ++winZIndex; }
+            } else { 
+                document.body.classList.remove('pj-mode-active'); 
+                pjBtn.classList.remove('pj-active'); 
+                const txt = pjBtn.querySelector('.btn-text'); if(txt) txt.innerText = "PJ VYP"; 
+                fogCanvas.style.opacity = 1.0; 
+                const pjToolsWin = document.getElementById('pj-tools-window');
+                if(pjToolsWin) pjToolsWin.style.display = 'none';
+                if (['pj-draw', 'pj-erase', 'pj-text', 'pj-stamp', 'pj-pin', 'pj-wall'].includes(state.currentTool)) switchTool('move'); 
+            }
+            updateEntitiesUI(); updateInitUI(); renderAll(); // PJ update pro init a view
+        });
+
+        const autoBtn = document.getElementById('btn-auto-reveal');
+        autoBtn?.addEventListener('click', () => {
+            state.autoReveal = !state.autoReveal; autoBtn.classList.toggle('active');
+            const txt = autoBtn.querySelector('.btn-text');
+            if(txt) txt.innerText = state.autoReveal ? "Auto: ZAP" : "Auto: VYP";
+        });
+
+        // --- INICIATIVA A KOSTKY ---
+        document.getElementById('btn-next-turn')?.addEventListener('click', () => { const hi = state.entities.filter(e => e.init != null && e.init !== '').sort((a,b) => b.init - a.init); if (hi.length === 0) return; state.initiativeTurnIndex = (state.initiativeTurnIndex + 1) % hi.length; updateInitUI(); renderAll(); });
+        
+        function updateInitUI() {
+            const list = document.getElementById('init-list'); if(!list) return; list.innerHTML = '';
+            const hi = state.entities.filter(e => e.init != null && e.init !== '' && (!e.isHidden || state.isPJMode)).sort((a,b) => b.init - a.init);
+            if (state.initiativeTurnIndex >= hi.length) state.initiativeTurnIndex = 0;
+            hi.forEach((ent, i) => { const div = document.createElement('div'); div.className = `init-item ${i === state.initiativeTurnIndex ? 'active-turn' : ''}`; div.innerHTML = `<span style="text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">${ent.isHidden?'(S) ':''}${ent.name}</span> <strong>${ent.init}</strong>`; list.appendChild(div); });
+        }
+
+        function updateDiceUI() {
+            const res = document.getElementById('dice-result');
+            if(!res) return;
+            if(state.diceHistory.length === 0) { res.innerHTML = '-'; return; }
+            
+            let html = '';
+            state.diceHistory.forEach((h, i) => {
+                const op = i === 0 ? 1 : Math.max(0.3, 0.8 - (i * 0.15));
+                const sz = i === 0 ? '22px' : '14px';
+                const bg = i === 0 ? '#222' : 'transparent';
+                const rollsStr = h.rolls.join(', ');
+                html += `<div style="display:flex; flex-direction:column; opacity:${op}; background:${bg}; padding:6px 10px; border-radius:4px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span style="color:#aaa; font-size:0.7em;">${h.count}d${h.sides}${h.mod >= 0 ? '+'+h.mod : h.mod}</span>
+                        <strong style="color:${h.color}; font-size:${sz};">${h.total}</strong>
+                    </div>
+                    ${h.count > 1 ? `<div style="font-size:0.6em; color:#777;">[${rollsStr}]</div>` : ''}
+                </div>`;
+            });
+            res.innerHTML = html;
+        }
+
+        document.querySelectorAll('.dice-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const sides = parseInt(e.target.getAttribute('data-dice')); 
+                const diceModEl = document.getElementById('dice-mod');
+                const mod = diceModEl ? parseInt(diceModEl.value) || 0 : 0;
+                const diceCountEl = document.getElementById('dice-count');
+                const count = diceCountEl ? parseInt(diceCountEl.value) || 1 : 1;
+                
+                let sum = 0;
+                let rolls = [];
+                for(let i = 0; i < count; i++) {
+                    const r = Math.floor(Math.random() * sides) + 1;
+                    rolls.push(r);
+                    sum += r;
+                }
+                const total = sum + mod;
+
+                let color = "white"; 
+                if(count === 1 && sides === 20 && rolls[0] === 20) color = "#00ffcc"; 
+                else if (count === 1 && sides === 20 && rolls[0] === 1) color = "var(--danger)";
+                
+                state.diceHistory.unshift({ sides, mod, count, rolls, total, color });
+                if(state.diceHistory.length > 5) state.diceHistory.pop();
+                updateDiceUI();
+            });
+        });
+
+        // --- POČASÍ ---
+        document.querySelectorAll('.weather-btn').forEach(btn => {
+            btn.addEventListener('click', e => {
+                document.querySelectorAll('.weather-btn').forEach(b => b.classList.remove('active'));
+                e.target.classList.add('active');
+                state.weather = e.target.getAttribute('data-w');
+                particles = [];
+            });
+        });
+        
+        let particles = [];
+        function weatherLoop() {
+            ctxWea.clearRect(0,0,weatherCanvas.width, weatherCanvas.height);
+            if(state.weather === 'none' || !state.mapLoaded) { requestAnimationFrame(weatherLoop); return; }
+            const cw = weatherCanvas.width, ch = weatherCanvas.height;
+            
+            if (state.weather === 'night') {
+                ctxWea.fillStyle = 'rgba(0, 10, 30, 0.6)';
+                ctxWea.fillRect(0, 0, cw, ch);
+                requestAnimationFrame(weatherLoop);
+                return;
+            }
+            
+            if(particles.length < 200) {
+                particles.push({ x: Math.random()*cw, y: -20, s: Math.random()*2+1, vx: (Math.random()-0.5)*2, vy: state.weather==='rain'?15+Math.random()*10:(state.weather==='snow'?2+Math.random()*2:1+Math.random()*2), l: Math.random() });
+            }
+            ctxWea.fillStyle = state.weather==='rain' ? 'rgba(150,200,255,0.6)' : (state.weather==='snow'?'rgba(255,255,255,0.8)':'rgba(255,100,0,0.5)');
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy;
+                if(state.weather==='ash') { p.x += Math.sin(p.y/20)*2; p.l -= 0.01; if(p.l<=0) p.y = ch+1; }
+                if(p.y > ch) { particles[i] = { x: Math.random()*cw, y: -20, s: Math.random()*2+1, vx: (Math.random()-0.5)*2, vy: state.weather==='rain'?15+Math.random()*10:(state.weather==='snow'?2+Math.random()*2:1+Math.random()*2), l: 1}; }
+                ctxWea.beginPath();
+                if(state.weather==='rain') { ctxWea.rect(p.x, p.y, 2, 15); } else { ctxWea.arc(p.x, p.y, p.s, 0, Math.PI*2); }
+                ctxWea.fill();
+            });
+            requestAnimationFrame(weatherLoop);
+        }
+
+        // --- STREAMING_CHUNK:Configuring pointer events and interactions... ---
+        // --- GESTA A MYŠ ---
+        let activePointers = {};
+        viewport.addEventListener('pointerdown', (e) => { if (!state.mapLoaded || document.querySelectorAll('.modal[style*="display: flex"]').length > 0) return; activePointers[e.pointerId] = { x: e.clientX, y: e.clientY }; viewport.setPointerCapture(e.pointerId); if (Object.keys(activePointers).length === 1) handleSinglePointerDown(e); else { state.isDragging = false; state.isMovingEntity = false; state.isDrawingShape = false; }});
+        viewport.addEventListener('pointermove', (e) => { if (!state.mapLoaded || !activePointers[e.pointerId]) { if (state.mapLoaded && Object.keys(activePointers).length === 0) { const wc = getWorldCoords(e.clientX, e.clientY); state.hoverX = wc.x; state.hoverY = wc.y; renderAll(); } return; } activePointers[e.pointerId] = { x: e.clientX, y: e.clientY }; if (Object.keys(activePointers).length === 1) { const wc = getWorldCoords(e.clientX, e.clientY); state.hoverX = wc.x; state.hoverY = wc.y; handleSinglePointerMove(e); } });
+        function removePointer(e) { delete activePointers[e.pointerId]; if (Object.keys(activePointers).length === 0) handleSinglePointerUp(); }
+        viewport.addEventListener('pointerup', removePointer); viewport.addEventListener('pointercancel', removePointer); viewport.addEventListener('pointerleave', () => { state.hoverX = null; state.hoverY = null; renderAll(); });
+        viewport.addEventListener('wheel', (e) => { if (!state.mapLoaded) return; e.preventDefault(); doZoom(e.deltaY < 0 ? 1.1 : 1/1.1); }, { passive: false });
+
+        function getWorldCoords(clientX, clientY) { return { x: (clientX - state.panX) / state.scale, y: (clientY - state.panY) / state.scale }; }
+
+        function handleSinglePointerDown(e) {
+            const wc = getWorldCoords(e.clientX, e.clientY); state.isDragging = true; state.startX = e.clientX - state.panX; state.startY = e.clientY - state.panY;
+            if (state.isCalibrating || state.currentTool === 'calibrate') { state.calibPoints.push({x: wc.x, y: wc.y}); if (state.calibPoints.length === 1) showAlert("Klikni na DRUHÝ bod."); else if (state.calibPoints.length === 2) { const modal = document.getElementById('calib-modal'); if(modal) modal.style.display = 'flex'; } state.isDragging = false; renderAll(); return; }
+            switch(state.currentTool) {
+                case 'fog-brush': drawFogBrush(wc.x, wc.y, state.fogMode === 'reveal', null, false); break;
+                case 'player-draw': drawPlayerNote(wc.x, wc.y, wc.x, wc.y); state.lastX = wc.x; state.lastY = wc.y; break;
+                case 'pj-draw': case 'pj-erase': case 'pj-wall': 
+                    state.isDrawingShape = true; state.shapeStartX = wc.x; state.shapeStartY = wc.y; state.shapeEndX = wc.x; state.shapeEndY = wc.y; 
+                    if (state.currentTool === 'pj-wall') state.currentWallPoints = [wc];
+                    if (state.pjShape.startsWith('freehand') && state.currentTool !== 'pj-wall') { state.lastX = wc.x; state.lastY = wc.y; drawPjNote(wc.x, wc.y, wc.x, wc.y, state.currentTool === 'pj-draw'); } 
+                    else { renderAll(); } 
+                    if (state.currentTool === 'pj-erase') eraseWalls(wc.x, wc.y, state.pjBrushSize / 2 / state.scale);
+                    break;
+                case 'pj-text': case 'pj-pin': state.pendingTextPos = wc; const txtInput = document.getElementById('pj-text-input'); if(txtInput) txtInput.value = ''; const modTitle = document.getElementById('text-modal-title'); if(modTitle) modTitle.innerText = state.currentTool === 'pj-pin' ? 'Vytvořit Pin' : 'Vložit text'; const textMod = document.getElementById('text-modal'); if(textMod) textMod.style.display = 'flex'; if(txtInput) txtInput.focus(); state.isDragging = false; break;
+                case 'pj-stamp': if (state.pjStampImage) { const szEl = document.getElementById('pj-stamp-size'); const sz = szEl ? parseInt(szEl.value) : 60; const rotEl = document.getElementById('pj-stamp-rot'); const rad = rotEl ? parseInt(rotEl.value) * Math.PI / 180 : 0; ctxPj.save(); ctxPj.translate(wc.x, wc.y); ctxPj.rotate(rad); ctxPj.drawImage(state.pjStampImage, -sz/2, -sz/2, sz, sz); ctxPj.restore(); } else showAlert("Vyber obrázek!"); break;
+                case 'measure': case 'template': 
+                    if (!state.pxPerUnit) { showAlert("Nejprve zkalibruj mapu."); state.isDragging = false; return; } 
+                    if(state.currentTool==='measure') { state.measurePoints = [wc]; state.measureDistanceAcc = 0; } else { state.measurePoints = [wc, wc]; } renderAll(); break;
+                case 'move':
+                    state.selectedEntityId = null; let found = false;
+                    for (let i = state.entities.length - 1; i >= 0; i--) {
+                        const ent = state.entities[i]; 
+                        if (Math.hypot(ent.x - wc.x, ent.y - wc.y) <= ent.radius) {
+                            if (ent.type === 'pin') { state.editingPinId = ent.id; const pi = document.getElementById('pj-text-input'); if(pi) pi.value = ent.note || ""; const tmt = document.getElementById('text-modal-title'); if(tmt) tmt.innerText = "Upravit poznámku"; const tm = document.getElementById('text-modal'); if(tm) tm.style.display = 'flex'; state.isDragging = false; } 
+                            else { 
+                                state.selectedEntityId = ent.id; state.isMovingEntity = true; found = true; 
+                                if ((ent.type === 'hero' || ent.type === 'companion') && state.autoReveal && ent.vision >= 0) drawFogBrush(ent.x, ent.y, true, ent.radius + ent.vision, true); 
+                            }
+                            break;
+                        }
+                    }
+                    if (found) { updateEntitiesUI(); renderAll(); } else { state.isDragging = true; } break;
+            }
+        }
+
+        function handleSinglePointerMove(e) {
+            if (state.isCalibrating) return; const wc = getWorldCoords(e.clientX, e.clientY);
+            switch(state.currentTool) {
+                case 'move': 
+                    if (state.isMovingEntity && state.selectedEntityId) { const ent = state.entities.find(e => e.id === state.selectedEntityId); if (ent && ent.type !== 'pin') { ent.x = wc.x; ent.y = wc.y; checkTrapCollisions(ent); if ((ent.type === 'hero' || ent.type === 'companion') && state.autoReveal && ent.vision >= 0) drawFogBrush(ent.x, ent.y, true, ent.radius + ent.vision, true); renderAll(); } } 
+                    else if (state.isDragging) { state.panX = e.clientX - state.startX; state.panY = e.clientY - state.startY; updateTransform(); } 
+                    break;
+                case 'fog-brush': if (state.isDragging) drawFogBrush(wc.x, wc.y, state.fogMode === 'reveal', null, false); break;
+                case 'player-draw': if (state.isDragging) { drawPlayerNote(state.lastX, state.lastY, wc.x, wc.y); state.lastX = wc.x; state.lastY = wc.y; } break;
+                case 'pj-draw': case 'pj-erase': case 'pj-wall':
+                    if (!state.isDragging) return; 
+                    if (state.currentTool === 'pj-wall') {
+                        state.shapeEndX = wc.x; state.shapeEndY = wc.y;
+                        if (state.wallShape === 'freehand') {
+                            const lastPt = state.currentWallPoints[state.currentWallPoints.length - 1];
+                            if (Math.hypot(lastPt.x - wc.x, lastPt.y - wc.y) > 20 / state.scale) state.currentWallPoints.push(wc);
+                        }
+                        renderAll();
+                    }
+                    else if (state.pjShape.startsWith('freehand')) { 
+                        drawPjNote(state.lastX, state.lastY, wc.x, wc.y, state.currentTool === 'pj-draw'); 
+                        state.lastX = wc.x; state.lastY = wc.y; 
+                        if (state.currentTool === 'pj-erase') eraseWalls(wc.x, wc.y, state.pjBrushSize / 2 / state.scale);
+                    } 
+                    else if (state.isDrawingShape) { state.shapeEndX = wc.x; state.shapeEndY = wc.y; renderAll(); } 
+                    break;
+                case 'measure': if (state.isDragging && state.measurePoints.length > 0) { const last = state.measurePoints[state.measurePoints.length-1]; if(Math.hypot(last.x-wc.x, last.y-wc.y) > 10/state.scale) { state.measureDistanceAcc += Math.hypot(last.x-wc.x, last.y-wc.y); state.measurePoints.push(wc); renderAll(); updateMeasurementOverlay(); } } break;
+                case 'template': if (state.isDragging && state.measurePoints.length > 0) { state.measurePoints[1] = wc; renderAll(); } break;
+            }
+        }
+
+        function handleSinglePointerUp() {
+            state.isDragging = false; state.isMovingEntity = false;
+            if (state.isDrawingShape) { 
+                if (state.currentTool === 'pj-wall') {
+                    if (!state.walls) state.walls = [];
+                    if (!state.wallHistory) state.wallHistory = [];
+                    const x = Math.min(state.shapeStartX, state.shapeEndX), y = Math.min(state.shapeStartY, state.shapeEndY), w = Math.abs(state.shapeEndX - state.shapeStartX), h = Math.abs(state.shapeEndY - state.shapeStartY);
+                    let added = 0;
+                    
+                    if (state.wallShape === 'line') {
+                        if (Math.hypot(state.shapeEndX - state.shapeStartX, state.shapeEndY - state.shapeStartY) > 5/state.scale) { 
+                            state.walls.push({p1: {x: state.shapeStartX, y: state.shapeStartY}, p2: {x: state.shapeEndX, y: state.shapeEndY}}); added = 1; 
+                        }
+                    } else if (state.wallShape === 'rect') {
+                        if (w > 5/state.scale && h > 5/state.scale) {
+                            state.walls.push({p1: {x: x, y: y}, p2: {x: x+w, y: y}}, {p1: {x: x+w, y: y}, p2: {x: x+w, y: y+h}}, {p1: {x: x+w, y: y+h}, p2: {x: x, y: y+h}}, {p1: {x: x, y: y+h}, p2: {x: x, y: y}}); added = 4;
+                        }
+                    } else if (state.wallShape === 'circle') {
+                        const rx = w/2, ry = h/2;
+                        if (rx > 5/state.scale && ry > 5/state.scale) {
+                            const cx = x + rx, cy = y + ry, segs = 16;
+                            for (let i = 0; i < segs; i++) {
+                                const a1 = (i * 2 * Math.PI) / segs, a2 = ((i + 1) * 2 * Math.PI) / segs;
+                                state.walls.push({ p1: {x: cx + rx * Math.cos(a1), y: cy + ry * Math.sin(a1)}, p2: {x: cx + rx * Math.cos(a2), y: cy + ry * Math.sin(a2)} }); added++;
+                            }
+                        }
+                    } else if (state.wallShape === 'freehand') {
+                        if (state.currentWallPoints && state.currentWallPoints.length > 1) {
+                            for (let i = 0; i < state.currentWallPoints.length - 1; i++) {
+                                state.walls.push({ p1: state.currentWallPoints[i], p2: state.currentWallPoints[i+1] }); added++;
+                            }
+                        }
+                    }
+                    if (added > 0) state.wallHistory.push(added);
+                } else {
+                    commitPjShape(state.currentTool === 'pj-draw'); 
+                }
+                state.isDrawingShape = false; 
+                state.currentWallPoints = [];
+                renderAll(); 
+            }
+            if (state.currentTool === 'measure' || state.currentTool === 'template') { state.measurePoints = []; const ov = document.getElementById('measurement-overlay'); if(ov) ov.style.display = 'none'; renderAll(); }
+        }
+
+        function updateTransform() { container.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.scale})`; }
+
+        function commitPjShape(isDraw) {
+            ctxPj.save(); ctxPj.globalCompositeOperation = isDraw ? 'source-over' : 'destination-out'; ctxPj.fillStyle = isDraw ? state.pjColor : 'rgba(0,0,0,1)';
+            ctxPj.strokeStyle = isDraw ? state.pjColor : 'rgba(0,0,0,1)'; 
+            ctxPj.lineWidth = state.pjBrushSize;
+            ctxPj.lineCap = 'round';
+            
+            const x = Math.min(state.shapeStartX, state.shapeEndX), y = Math.min(state.shapeStartY, state.shapeEndY), w = Math.abs(state.shapeEndX - state.shapeStartX), h = Math.abs(state.shapeEndY - state.shapeStartY);
+            
+            ctxPj.beginPath();
+            if (state.pjShape === 'rect') { ctxPj.fillRect(x, y, w, h); }
+            else if (state.pjShape === 'circle') { const rx=w/2, ry=h/2; if(rx>0&&ry>0){ ctxPj.ellipse(x+rx, y+ry, rx, ry, 0, 0, 2*Math.PI); ctxPj.fill(); } }
+            else if (state.pjShape === 'line') {
+                ctxPj.moveTo(state.shapeStartX, state.shapeStartY);
+                ctxPj.lineTo(state.shapeEndX, state.shapeEndY);
+                ctxPj.stroke(); 
+            }
+            ctxPj.restore();
+        }
+
+        // --- STREAMING_CHUNK:Configuring calibration and pins... ---
+        // --- KALIBRACE A TEXT/PINY ---
+        document.getElementById('btn-scale-calib')?.addEventListener('click', () => { state.isCalibrating = true; state.calibPoints = []; switchTool('calibrate'); showAlert("Kalibrace: Klikni na PRVNÍ bod."); });
+        document.getElementById('btn-calib-cancel')?.addEventListener('click', () => { const cm = document.getElementById('calib-modal'); if(cm) cm.style.display = 'none'; state.isCalibrating = false; state.calibPoints = []; renderAll(); switchTool('move'); });
+
+        document.getElementById('btn-calib-save')?.addEventListener('click', () => {
+            const cd = document.getElementById('calib-dist'); const units = cd ? parseFloat(cd.value) : 1; 
+            const cs = document.getElementById('calib-unit-select'); const selUnit = cs ? cs.value : 'sq'; 
+            const cc = document.getElementById('calib-unit-custom'); const customUnit = cc ? cc.value.trim() || 'jednotek' : 'jednotek';
+            if (!isNaN(units) && units > 0 && state.calibPoints.length === 2) {
+                const distPx = Math.hypot(state.calibPoints[1].x - state.calibPoints[0].x, state.calibPoints[1].y - state.calibPoints[0].y);
+                state.pxPerUnit = distPx / units; state.baseUnit = selUnit;
+                if (selUnit === 'custom') state.unitName = customUnit; else { const selText = document.querySelector(`#calib-unit-select option[value="${selUnit}"]`); if(selText) state.unitName = selText.text.split(' ')[0]; }
+                if (unitRates[selUnit]) state.pxPerMeter = state.pxPerUnit / unitRates[selUnit]; else state.pxPerMeter = null;
+                showAlert(`Měřítko uloženo: 1 ${state.unitName} = ${Math.round(state.pxPerUnit)}px`); document.querySelectorAll('.unit-label').forEach(el => el.innerText = state.unitName); window.drawGrid();
+            }
+            const cm = document.getElementById('calib-modal'); if(cm) cm.style.display = 'none'; state.isCalibrating = false; state.calibPoints = []; renderAll(); switchTool('move');
+        });
+
+        document.getElementById('btn-text-cancel')?.addEventListener('click', () => { const tm = document.getElementById('text-modal'); if(tm) tm.style.display = 'none'; state.pendingTextPos = null; state.editingPinId = null; });
+        document.getElementById('btn-text-save')?.addEventListener('click', () => {
+            const pti = document.getElementById('pj-text-input'); const txt = pti ? pti.value.trim() : '';
+            if (state.editingPinId) { 
+                const pin = state.entities.find(e => e.id === state.editingPinId); 
+                if (pin) pin.note = txt; 
+                updateEntitiesUI(); 
+                renderAll();
+            } 
+            else if (txt && state.pendingTextPos) {
+                if (state.currentTool === 'pj-pin') { 
+                    state.entities.push({ id: Date.now(), name: "Poznámka", type: 'pin', note: txt, x: state.pendingTextPos.x, y: state.pendingTextPos.y, radius: 20, isHidden: true }); 
+                    updateEntitiesUI(); renderAll(); switchTool('move'); 
+                    setTimeout(() => { const list = document.getElementById('entities-list'); if(list) list.scrollTop = list.scrollHeight; }, 100);
+                } 
+                else { 
+                    ctxPj.save(); 
+                    const ptc = document.getElementById('pj-text-color'); if(ptc) ctxPj.fillStyle = ptc.value; 
+                    const pts = document.getElementById('pj-text-size'); const ptsz = pts ? parseInt(pts.value) : 30;
+                    ctxPj.font = `bold ${ptsz}px sans-serif`; 
+                    txt.split('\n').forEach((line, i) => ctxPj.fillText(line, state.pendingTextPos.x, state.pendingTextPos.y + (i * ptsz))); 
+                    ctxPj.restore(); 
+                }
+            }
+            const tm = document.getElementById('text-modal'); if(tm) tm.style.display = 'none'; state.pendingTextPos = null; state.editingPinId = null;
+        });
+
+        // Editace Pinu ze seznamu
+        window.editPin = function(id) {
+            const ent = state.entities.find(e => e.id === id);
+            if(ent && ent.type === 'pin') {
+                state.editingPinId = id;
+                const pti = document.getElementById('pj-text-input'); if(pti) pti.value = ent.note || "";
+                const tmt = document.getElementById('text-modal-title'); if(tmt) tmt.innerText = "Upravit poznámku";
+                const tm = document.getElementById('text-modal'); if(tm) tm.style.display = 'flex';
+                state.isDragging = false;
+            }
+        };
+
+        function updateMeasurementOverlay() {
+            if (!state.pxPerUnit || state.measurePoints.length < 2) return;
+            const pxDist = state.measureDistanceAcc; 
+            const overlay = document.getElementById('measurement-overlay'); if(!overlay) return; overlay.style.display = 'block';
+            
+            let distFt = 0; let finalDist = pxDist / state.pxPerUnit; let text = `Vzdálenost: ${finalDist.toFixed(1)} ${state.unitName}`;
+            if (state.pxPerMeter) distFt = (pxDist / state.pxPerMeter) / unitRates['ft']; else if (state.baseUnit === 'ft') distFt = finalDist; else if (state.baseUnit === 'sq') distFt = finalDist * 5;
+
+            if (distFt > 0) {
+                const rNorm = Math.ceil(distFt / 30); const rDiff = rNorm * 2;
+                text += `\nL. terén: ${rNorm < 10 ? rNorm+' kol ('+rNorm*6+'s)' : (rNorm/10).toFixed(1)+' min'}`;
+                text += `\nT. terén: ${rDiff < 10 ? rDiff+' kol ('+rDiff*6+'s)' : (rDiff/10).toFixed(1)+' min'}`;
+            }
+            overlay.innerText = text;
+        }
+
+        // --- STREAMING_CHUNK:Refactoring entities, library filters, and scrolling... ---
+        // --- ENTITY A KNIHOVNA ---
+        document.getElementById('library-filter')?.addEventListener('change', () => {
+            updateLibraryUI();
+        });
+
+        function updateLibraryUI() {
+            const list = document.getElementById('library-list'); if(!list) return; list.innerHTML = '';
+            const filterSelect = document.getElementById('library-filter');
+            const filterValue = filterSelect ? filterSelect.value : 'all';
+
+            state.library.forEach((item, i) => {
+                if (filterValue !== 'all') {
+                    const allowedTypes = filterValue.split(',');
+                    if (!allowedTypes.includes(item.type)) return;
+                }
+                const div = document.createElement('div'); div.className = 'entity-item';
+                const bgStr = item.imgSrc ? `background-image: url('${item.imgSrc}')` : `background-color: ${item.color || '#555'}`;
+                div.innerHTML = `<div class="entity-preview" style="${bgStr}">${item.imgSrc ? '' : item.name.charAt(0).toUpperCase()}</div>
+                    <div class="entity-info"><strong>${item.name}</strong></div>
+                    <div><button class="lib-btn" onclick="spawnFromLibrary(${i})" title="Vložit">⬇️</button><button class="del-btn" onclick="removeFromLibrary(${i})">❌</button></div>`;
+                list.appendChild(div);
+            });
+        }
+        window.spawnFromLibrary = function(index) { 
+            if (!state.pxPerUnit) return showAlert("Nejprve zkalibruj mapu."); 
+            const libItem = state.library[index]; 
+            const wc = getWorldCoords(viewport.clientWidth/2, viewport.clientHeight/2); 
+            const newEntity = { ...libItem, id: Date.now(), x: wc.x, y: wc.y }; 
+            
+            if(libItem.imgSrc) {
+                const img = new Image(); img.onload = () => { newEntity.img = img; state.entities.push(newEntity); updateEntitiesUI(); updateInitUI(); renderAll(); switchTool('move'); setTimeout(() => { const list = document.getElementById('entities-list'); if(list) list.scrollTop = list.scrollHeight; }, 100); }; img.src = libItem.imgSrc; 
+            } else {
+                state.entities.push(newEntity); updateEntitiesUI(); updateInitUI(); renderAll(); switchTool('move');
+                setTimeout(() => { const list = document.getElementById('entities-list'); if(list) list.scrollTop = list.scrollHeight; }, 100);
+            }
+        }
+        window.removeFromLibrary = function(index) { state.library.splice(index, 1); localStorage.setItem('dndVttLibrary', JSON.stringify(state.library)); updateLibraryUI(); }
+
+        // Vytvoreni tokenu bez nahrani obrazku
+        function createEntityEmpty() {
+            if (!state.pxPerUnit) return showAlert("Zkalibruj mapu!");
+            let bn = 'Postava';
+            let defaultColor = '#007bff';
+            let type = 'hero';
+            
+            state.pendingTokenData = { type: type, color: defaultColor, imgSrc: null, img: null };
+            const tmp = document.getElementById('token-modal-preview'); if (tmp) { tmp.style.backgroundImage = 'none'; tmp.style.backgroundColor = defaultColor; tmp.innerText = bn.charAt(0).toUpperCase(); }
+            const tmc = document.getElementById('token-modal-color'); if(tmc) tmc.value = defaultColor;
+            const tmu = document.getElementById('token-modal-img-upload'); if(tmu) tmu.value = '';
+            const tap = document.getElementById('token-ai-prompt'); if(tap) tap.value = '';
+            
+            const tms = document.getElementById('token-modal-type-sel'); if(tms) tms.value = type;
+            const tmn = document.getElementById('token-modal-name'); if(tmn) tmn.value = `${bn} ${state.entities.filter(en=>en.type === type).length + 1}`;
+            const tmz = document.getElementById('token-modal-size'); if(tmz) tmz.value = '1'; 
+            const tmv = document.getElementById('token-modal-vision'); if(tmv) tmv.value = '2';
+            const tmh = document.getElementById('token-modal-hp'); if(tmh) tmh.value = ''; 
+            const tmhp = document.getElementById('token-modal-maxhp'); if(tmhp) tmhp.value = ''; 
+            const tma = document.getElementById('token-modal-ac'); if(tma) tma.value = ''; 
+            const tmi = document.getElementById('token-modal-init'); if(tmi) tmi.value = ''; 
+            const tmas = document.getElementById('token-modal-aura-size'); if(tmas) tmas.value = '0';
+            document.querySelectorAll('.status-checks input').forEach(cb => cb.checked = false); 
+            const tmnote = document.getElementById('token-modal-note'); if(tmnote) tmnote.value = '';
+            const tmunit = document.getElementById('token-modal-unit'); if(tmunit) tmunit.value = ['sq', 'ft', 'm'].includes(state.baseUnit) ? state.baseUnit : 'map'; 
+            const tmmodal = document.getElementById('token-modal'); if(tmmodal) tmmodal.style.display = 'flex';
+        }
+
+        document.getElementById('btn-add-entity')?.addEventListener('click', () => createEntityEmpty());
+        
+        // Zmena barvy a obrazku v modalnim okne
+        document.getElementById('token-modal-color')?.addEventListener('input', (e) => {
+            const c = e.target.value;
+            if(state.pendingTokenData) { state.pendingTokenData.color = c; state.pendingTokenData.imgSrc = null; state.pendingTokenData.img = null; }
+            else if(state.editingTokenId) {
+                const ent = state.entities.find(en => en.id === state.editingTokenId);
+                if(ent) { ent.newColor = c; ent.newImgSrc = null; ent.newImg = null; }
+            }
+            const prev = document.getElementById('token-modal-preview');
+            if (prev) {
+                prev.style.backgroundColor = c; prev.style.backgroundImage = 'none';
+                const nEl = document.getElementById('token-modal-name');
+                const name = nEl ? nEl.value : '';
+                prev.innerText = name ? name.charAt(0).toUpperCase() : '';
+            }
+        });
+
+        document.getElementById('token-modal-img-upload')?.addEventListener('change', (e) => {
+            if (!e.target.files[0]) return;
+            const r = new FileReader();
+            r.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    if(state.pendingTokenData) {
+                        state.pendingTokenData.imgSrc = ev.target.result;
+                        state.pendingTokenData.img = img;
+                    } else if (state.editingTokenId) {
+                        const ent = state.entities.find(en => en.id === state.editingTokenId);
+                        if(ent) { ent.newImgSrc = ev.target.result; ent.newImg = img; }
+                    }
+                    const prev = document.getElementById('token-modal-preview');
+                    if (prev) {
+                        prev.style.backgroundImage = `url('${ev.target.result}')`;
+                        prev.innerText = '';
+                    }
+                };
+                img.src = ev.target.result;
+            };
+            r.readAsDataURL(e.target.files[0]);
+        });
+
+        document.getElementById('btn-token-cancel')?.addEventListener('click', () => { const tm = document.getElementById('token-modal'); if(tm) tm.style.display = 'none'; state.pendingTokenData = null; state.editingTokenId = null; });
+        document.getElementById('btn-token-save')?.addEventListener('click', () => saveTokenModal(false));
+        document.getElementById('btn-token-lib')?.addEventListener('click', () => saveTokenModal(true));
+
+        function saveTokenModal(toLibrary) {
+            if (!state.pendingTokenData && !state.editingTokenId) return;
+            const szEl = document.getElementById('token-modal-size'); const sv = szEl ? parseFloat(szEl.value) || 1 : 1; 
+            const vEl = document.getElementById('token-modal-vision'); const vv = vEl ? parseFloat(vEl.value) || 0 : 0; 
+            const aEl = document.getElementById('token-modal-aura-size'); const av = aEl ? parseFloat(aEl.value) || 0 : 0; 
+            const uEl = document.getElementById('token-modal-unit'); const tUnit = uEl ? uEl.value : 'map';
+            let rPx, vPx, aPx;
+            if (tUnit !== 'map' && state.pxPerMeter && unitRates[tUnit]) { rPx = (sv * unitRates[tUnit] * state.pxPerMeter) / 2; vPx = vv * unitRates[tUnit] * state.pxPerMeter; aPx = av * unitRates[tUnit] * state.pxPerMeter; } 
+            else { rPx = (sv * state.pxPerUnit) / 2; vPx = vv * state.pxPerUnit; aPx = av * state.pxPerUnit; }
+            const statuses = Array.from(document.querySelectorAll('.status-checks input:checked')).map(cb => cb.value);
+            const selEl = document.getElementById('token-modal-type-sel'); const selectedType = selEl ? selEl.value : 'hero';
+            const colEl = document.getElementById('token-modal-color'); const c = colEl ? colEl.value : '#555';
+            
+            const nEl = document.getElementById('token-modal-name');
+            const hpEl = document.getElementById('token-modal-hp');
+            const mhpEl = document.getElementById('token-modal-maxhp');
+            const acEl = document.getElementById('token-modal-ac');
+            const initEl = document.getElementById('token-modal-init');
+            const auraColEl = document.getElementById('token-modal-aura-col');
+            const noteEl = document.getElementById('token-modal-note');
+
+            const dataObj = {
+                name: nEl ? nEl.value : '', radius: rPx, vision: vPx, auraSize: aPx, auraColor: auraColEl ? auraColEl.value : '#00ffcc',
+                hp: hpEl ? hpEl.value : '', maxHp: mhpEl ? mhpEl.value : '', ac: acEl ? acEl.value : '', init: initEl ? initEl.value : '',
+                statuses: statuses, note: noteEl ? noteEl.value : '', type: selectedType, color: c
+            };
+
+            if (toLibrary) {
+                let finalImgSrc = state.editingTokenId ? state.entities.find(e=>e.id===state.editingTokenId).imgSrc : state.pendingTokenData.imgSrc;
+                if(state.editingTokenId && state.entities.find(e=>e.id===state.editingTokenId).newImgSrc !== undefined) finalImgSrc = state.entities.find(e=>e.id===state.editingTokenId).newImgSrc;
+
+                const libObj = { ...dataObj, imgSrc: finalImgSrc, isHidden: (selectedType !== 'hero' && selectedType !== 'companion') };
+                state.library.push(libObj); 
+                try { localStorage.setItem('dndVttLibrary', JSON.stringify(state.library)); showAlert("Uloženo do knihovny."); } catch(e) { showAlert("Plná paměť prohlížeče."); state.library.pop(); } 
+                updateLibraryUI();
+                
+                const tm = document.getElementById('token-modal'); if(tm) tm.style.display = 'none'; 
+                state.pendingTokenData = null; 
+                state.editingTokenId = null;
+                
+                // Scroll to latest in library
+                setTimeout(() => { const list = document.getElementById('library-list'); if(list) list.scrollTop = list.scrollHeight; }, 100);
+                
+            } else {
+                let isNewEntity = false;
+                if (state.editingTokenId) { 
+                    const ent = state.entities.find(e => e.id === state.editingTokenId); 
+                    if(ent) { 
+                        Object.assign(ent, dataObj); 
+                        if(ent.newImg !== undefined) { ent.img = ent.newImg; ent.imgSrc = ent.newImgSrc; delete ent.newImg; delete ent.newImgSrc; }
+                        if(ent.newColor !== undefined) { ent.color = ent.newColor; delete ent.newColor; }
+                        ent.isHidden = (selectedType !== 'hero' && selectedType !== 'companion');
+                    } 
+                } 
+                else if (state.pendingTokenData) { 
+                    isNewEntity = true;
+                    const wc = getWorldCoords(viewport.clientWidth/2, viewport.clientHeight/2); 
+                    state.entities.push({ id: Date.now(), img: state.pendingTokenData.img, imgSrc: state.pendingTokenData.imgSrc, color: state.pendingTokenData.color, x: wc.x, y: wc.y, isHidden: (selectedType !== 'hero' && selectedType !== 'companion'), ...dataObj }); 
+                }
+                const tm = document.getElementById('token-modal'); if(tm) tm.style.display = 'none'; state.pendingTokenData = null; state.editingTokenId = null; updateEntitiesUI(); updateInitUI(); renderAll(); switchTool('move');
+                
+                // Scroll to latest in map if new
+                if (isNewEntity) {
+                    setTimeout(() => { const list = document.getElementById('entities-list'); if(list) list.scrollTop = list.scrollHeight; }, 100);
+                }
+            }
+        }
+
+        window.toggleEntityVis = function(id) { const ent = state.entities.find(e => e.id === id); if (ent) { ent.isHidden = !ent.isHidden; updateEntitiesUI(); updateInitUI(); renderAll(); } };
+        window.removeEntity = function(id) { state.entities = state.entities.filter(e => e.id !== id); if(state.selectedEntityId === id) state.selectedEntityId = null; updateEntitiesUI(); updateInitUI(); renderAll(); };
+        window.editEntity = function(id) {
+            const ent = state.entities.find(e => e.id === id); if (!ent) return; state.editingTokenId = id; state.pendingTokenData = null;
+            
+            const prev = document.getElementById('token-modal-preview');
+            if (prev) {
+                if(ent.imgSrc) { prev.style.backgroundImage = `url('${ent.imgSrc}')`; prev.innerText = ''; } 
+                else { prev.style.backgroundImage = 'none'; prev.style.backgroundColor = ent.color || '#555'; prev.innerText = ent.name ? ent.name.charAt(0).toUpperCase() : ''; }
+            }
+            
+            const tmc = document.getElementById('token-modal-color'); if(tmc) tmc.value = ent.color || '#007bff';
+            const tmiu = document.getElementById('token-modal-img-upload'); if(tmiu) tmiu.value = '';
+            const tap = document.getElementById('token-ai-prompt'); if(tap) tap.value = '';
+            const tmt = document.getElementById('token-modal-type-sel'); if(tmt) tmt.value = ent.type;
+            const tmn = document.getElementById('token-modal-name'); if(tmn) tmn.value = ent.name; 
+            const tmh = document.getElementById('token-modal-hp'); if(tmh) tmh.value = ent.hp || ''; 
+            const tmmh = document.getElementById('token-modal-maxhp'); if(tmmh) tmmh.value = ent.maxHp || ''; 
+            const tmac = document.getElementById('token-modal-ac'); if(tmac) tmac.value = ent.ac || ''; 
+            const tmi = document.getElementById('token-modal-init'); if(tmi) tmi.value = ent.init || '';
+            const tmas = document.getElementById('token-modal-aura-size'); if(tmas) tmas.value = ((ent.auraSize || 0) / state.pxPerUnit).toFixed(1); 
+            const tmaco = document.getElementById('token-modal-aura-col'); if(tmaco) tmaco.value = ent.auraColor || '#00ffcc'; 
+            const tmnote = document.getElementById('token-modal-note'); if(tmnote) tmnote.value = ent.note || '';
+            document.querySelectorAll('.status-checks input').forEach(cb => cb.checked = (ent.statuses || []).includes(cb.value));
+            const tms = document.getElementById('token-modal-size'); if(tms) tms.value = ((ent.radius * 2) / state.pxPerUnit).toFixed(1); 
+            const tmv = document.getElementById('token-modal-vision'); if(tmv) tmv.value = (ent.vision / state.pxPerUnit).toFixed(1); 
+            const tmu = document.getElementById('token-modal-unit'); if(tmu) tmu.value = 'map'; 
+            const tm = document.getElementById('token-modal'); if(tm) tm.style.display = 'flex';
+        };
+
+        function updateEntitiesUI() {
+            const list = document.getElementById('entities-list'); if(!list) return; list.innerHTML = '';
+            state.entities.forEach(ent => {
+                if (ent.type === 'pin') {
+                    if(!state.isPJMode) return; 
+                    const div = document.createElement('div'); div.className = `entity-item pin`;
+                    div.innerHTML = `<div class="entity-preview" style="background:transparent; border:none; font-size:20px;">📍</div>
+                        <div class="entity-info"><strong>Poznámka</strong><span style="font-size:10px; color:#aaa; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${ent.note||''}</span></div>
+                        <div style="display:flex;"><button class="center-btn" onclick="panToEntity(${ent.id})" title="Centrovat">🎯</button><button class="vis-btn" style="background:#0056b3;" onclick="editPin(${ent.id})">⚙️</button> <button class="del-btn" onclick="removeEntity(${ent.id})">❌</button></div>`;
+                    list.appendChild(div);
+                    return;
+                }
+                
+                const div = document.createElement('div'); div.className = `entity-item ${ent.type}`; if(state.selectedEntityId === ent.id) div.style.borderColor = 'var(--accent)';
+                let icon = ent.type === 'trap' ? '☠️' : (ent.type === 'enemy' ? '👹' : (ent.type === 'companion' ? '🐺' : (ent.type === 'spell' ? '✨' : (ent.type === 'character' ? '🗣️' : '👤'))));
+                let visBtn = `<button class="${ent.isHidden ? 'vis-btn hidden-state' : 'vis-btn'}" onclick="toggleEntityVis(${ent.id})">${ent.isHidden ? '👁️‍🗨️' : '👁️'}</button>`;
+                const bgStr = ent.imgSrc ? `background-image: url('${ent.imgSrc}')` : `background-color: ${ent.color || '#555'}`;
+                div.innerHTML = `<div class="entity-preview" style="${bgStr}">${ent.imgSrc ? '' : ent.name.charAt(0).toUpperCase()}</div><div class="entity-info"><strong>${icon} ${ent.name}</strong></div>
+                    <div style="display:flex;"><button class="center-btn" onclick="panToEntity(${ent.id})" title="Centrovat">🎯</button><button class="vis-btn" style="background:#0056b3;" onclick="editEntity(${ent.id})">⚙️</button>${visBtn} <button class="del-btn" onclick="removeEntity(${ent.id})">❌</button></div>`;
+                list.appendChild(div);
+            });
+        }
+
+        // --- STREAMING_CHUNK:Rendering map elements and Final App init... ---
+        function checkTrapCollisions(moved) {
+            if (moved.type === 'trap' || moved.type === 'spell') return; 
+            state.entities.forEach(trap => { if ((trap.type === 'trap' || trap.type === 'spell') && trap.isHidden && Math.hypot(moved.x - trap.x, moved.y - trap.y) < (moved.radius + trap.radius)) { trap.isHidden = false; showAlert(`🚨 EFEKT AKTIVOVÁN: ${trap.name} 🚨`); updateEntitiesUI(); updateInitUI(); } });
+        }
+
+        // --- VYKRESLOVÁNÍ ---
+        function renderAll() { drawEntities(); drawInteraction(); }
+
+        function drawEntities() {
+            ctxEnt.clearRect(0, 0, entitiesCanvas.width, entitiesCanvas.height);
+            if (!state.mapLoaded) return;
+            const hi = state.entities.filter(e => e.init != null && e.init !== '' && (!e.isHidden || state.isPJMode)).sort((a,b) => b.init - a.init);
+            const actEnt = hi.length > 0 ? hi[state.initiativeTurnIndex] : null;
+
+            if (state.isPJMode && state.walls && state.walls.length > 0) {
+                ctxEnt.save();
+                ctxEnt.strokeStyle = 'rgba(0, 255, 255, 0.7)';
+                ctxEnt.lineWidth = 6 / state.scale;
+                ctxEnt.lineCap = 'round';
+                for (let w of state.walls) {
+                    ctxEnt.beginPath(); ctxEnt.moveTo(w.p1.x, w.p1.y); ctxEnt.lineTo(w.p2.x, w.p2.y); ctxEnt.stroke();
+                    ctxEnt.fillStyle = 'rgba(0, 255, 255, 0.9)'; ctxEnt.beginPath(); ctxEnt.arc(w.p1.x, w.p1.y, 4/state.scale, 0, Math.PI*2); ctxEnt.arc(w.p2.x, w.p2.y, 4/state.scale, 0, Math.PI*2); ctxEnt.fill();
+                }
+                ctxEnt.restore();
+            }
+
+            state.entities.forEach(ent => {
+                if (ent.type === 'pin') return;
+                if (!ent.isHidden || state.isPJMode) {
+                    const isDead = ent.hp !== undefined && ent.hp !== "" && parseInt(ent.hp) <= 0;
+                    ctxEnt.save(); ctxEnt.beginPath(); ctxEnt.arc(ent.x, ent.y, ent.radius, 0, Math.PI * 2); ctxEnt.clip();
+                    
+                    if (ent.isHidden && state.isPJMode) ctxEnt.globalAlpha = 0.5;
+                    if (isDead) ctxEnt.filter = 'grayscale(100%) opacity(70%)';
+                    
+                    if(ent.imgSrc && ent.img) {
+                        ctxEnt.drawImage(ent.img, ent.x - ent.radius, ent.y - ent.radius, ent.radius * 2, ent.radius * 2);
+                    } else {
+                        ctxEnt.fillStyle = ent.color || '#555'; ctxEnt.fill();
+                        ctxEnt.fillStyle = '#fff'; ctxEnt.font = `bold ${ent.radius}px sans-serif`; ctxEnt.textAlign = 'center'; ctxEnt.textBaseline = 'middle';
+                        ctxEnt.fillText(ent.name ? ent.name.charAt(0).toUpperCase() : '', ent.x, ent.y);
+                    }
+                    ctxEnt.restore();
+                    
+                    if(isDead) { ctxEnt.font = `${ent.radius}px Arial`; ctxEnt.textAlign = 'center'; ctxEnt.textBaseline = 'middle'; ctxEnt.fillText('☠️', ent.x, ent.y); }
+
+                    ctxEnt.beginPath(); ctxEnt.arc(ent.x, ent.y, ent.radius, 0, Math.PI * 2); 
+                    
+                    if (ent.isHidden && state.isPJMode) {
+                        ctxEnt.setLineDash([5 / state.scale, 5 / state.scale]);
+                    }
+                    
+                    if (ent.type === 'enemy') ctxEnt.strokeStyle = '#ff9900';
+                    else if (ent.type === 'trap' || ent.type === 'spell') ctxEnt.strokeStyle = 'var(--danger)';
+                    else if (ent.type === 'companion') ctxEnt.strokeStyle = '#28a745';
+                    else ctxEnt.strokeStyle = '#ffffff';
+
+                    ctxEnt.lineWidth = 3 / state.scale; ctxEnt.stroke();
+                    ctxEnt.setLineDash([]);
+                    
+                    if (actEnt && actEnt.id === ent.id) { ctxEnt.beginPath(); ctxEnt.arc(ent.x, ent.y, ent.radius + (5/state.scale), 0, Math.PI * 2); ctxEnt.strokeStyle = '#00ffcc'; ctxEnt.lineWidth = 4 / state.scale; ctxEnt.stroke(); }
+                    
+                    if (ent.auraSize && ent.auraSize > 0) { ctxEnt.save(); ctxEnt.beginPath(); ctxEnt.arc(ent.x, ent.y, ent.radius + ent.auraSize, 0, Math.PI * 2); ctxEnt.fillStyle = ent.auraColor + '33'; ctxEnt.fill(); ctxEnt.strokeStyle = ent.auraColor + '88'; ctxEnt.lineWidth = 2/state.scale; ctxEnt.stroke(); ctxEnt.restore(); }
+                    drawHpAndStatus(ctxEnt, ent);
+                }
+            });
+        }
+
+        function drawHpAndStatus(ctx, ent) {
+            if (ent.isHidden && !state.isPJMode) return;
+            if (ent.maxHp && ent.maxHp > 0) { const w = ent.radius * 1.5; const h = 6 / state.scale; const ox = ent.x - w/2; const oy = ent.y - ent.radius - (10/state.scale); ctx.fillStyle = 'red'; ctx.fillRect(ox, oy, w, h); ctx.fillStyle = '#00cc00'; ctx.fillRect(ox, oy, w * Math.max(0, ent.hp / ent.maxHp), h); ctx.strokeStyle = '#000'; ctx.lineWidth = 1/state.scale; ctx.strokeRect(ox, oy, w, h); }
+            if (ent.ac && ent.ac !== "") { ctx.font = `bold ${14/state.scale}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#2255ff'; ctx.beginPath(); ctx.arc(ent.x + ent.radius*0.7, ent.y - ent.radius*0.7, 12/state.scale, 0, Math.PI*2); ctx.fill(); ctx.strokeStyle='white'; ctx.lineWidth=1/state.scale; ctx.stroke(); ctx.fillStyle = 'white'; ctx.fillText(ent.ac, ent.x + ent.radius*0.7, ent.y - ent.radius*0.7); }
+            if (ent.statuses && ent.statuses.length > 0) { ctx.font = `${16/state.scale}px Arial`; ctx.textAlign = 'center'; ent.statuses.forEach((st, i) => { ctx.fillText(st, ent.x + ent.radius + (12/state.scale), ent.y - ent.radius + (i * 18/state.scale) + (10/state.scale)); }); }
+        }
+
+        function drawInteraction() {
+            ctxInt.clearRect(0, 0, intCanvas.width, intCanvas.height);
+            if (!state.mapLoaded) return;
+
+            if (state.isDrawingShape && state.currentTool.startsWith('pj-')) {
+                ctxInt.save(); 
+                
+                if (state.currentTool === 'pj-wall') {
+                    ctxInt.strokeStyle = '#00ffff';
+                    ctxInt.lineWidth = 6 / state.scale;
+                    ctxInt.lineCap = 'round';
+                    ctxInt.lineJoin = 'round';
+                    ctxInt.beginPath();
+                    
+                    const x = Math.min(state.shapeStartX, state.shapeEndX), y = Math.min(state.shapeStartY, state.shapeEndY), w = Math.abs(state.shapeEndX - state.shapeStartX), h = Math.abs(state.shapeEndY - state.shapeStartY);
+
+                    if (state.wallShape === 'line') {
+                        ctxInt.moveTo(state.shapeStartX, state.shapeStartY);
+                        ctxInt.lineTo(state.shapeEndX, state.shapeEndY);
+                    } else if (state.wallShape === 'rect') {
+                        ctxInt.rect(x, y, w, h);
+                    } else if (state.wallShape === 'circle') {
+                        ctxInt.ellipse(x+w/2, y+h/2, w/2, h/2, 0, 0, 2*Math.PI);
+                    } else if (state.wallShape === 'freehand') {
+                        if (state.currentWallPoints && state.currentWallPoints.length > 0) {
+                            ctxInt.moveTo(state.currentWallPoints[0].x, state.currentWallPoints[0].y);
+                            for (let i=1; i<state.currentWallPoints.length; i++) {
+                                ctxInt.lineTo(state.currentWallPoints[i].x, state.currentWallPoints[i].y);
+                            }
+                            ctxInt.lineTo(state.shapeEndX, state.shapeEndY); // propojení s aktuální pozicí myši
+                        }
+                    }
+                    ctxInt.stroke();
+                } else {
+                    const isDraw = state.currentTool === 'pj-draw'; ctxInt.fillStyle = isDraw ? state.pjColor : 'rgba(255, 255, 255, 0.5)'; ctxInt.strokeStyle = isDraw ? '#ffffff' : '#ff0000'; ctxInt.lineWidth = 2 / state.scale; ctxInt.globalAlpha = 0.5;
+                    const x = Math.min(state.shapeStartX, state.shapeEndX), y = Math.min(state.shapeStartY, state.shapeEndY), w = Math.abs(state.shapeEndX - state.shapeStartX), h = Math.abs(state.shapeEndY - state.shapeStartY);
+                    ctxInt.beginPath(); 
+                    if (state.pjShape === 'rect') ctxInt.rect(x, y, w, h); 
+                    else if (state.pjShape === 'circle') { ctxInt.ellipse(x+w/2, y+h/2, w/2, h/2, 0, 0, 2*Math.PI); }
+                    else if (state.pjShape === 'line') {
+                        ctxInt.lineWidth = state.pjBrushSize / state.scale;
+                        ctxInt.strokeStyle = isDraw ? state.pjColor : 'rgba(255, 0, 0, 0.8)';
+                        ctxInt.lineCap = 'round';
+                        ctxInt.moveTo(state.shapeStartX, state.shapeStartY);
+                        ctxInt.lineTo(state.shapeEndX, state.shapeEndY);
+                    }
+                    if (state.pjShape !== 'line') ctxInt.fill(); 
+                    ctxInt.stroke(); 
+                }
+                ctxInt.restore();
+            }
+
+            if (state.isCalibrating && state.calibPoints.length > 0) { ctxInt.fillStyle = '#ffcc00'; state.calibPoints.forEach(p => { ctxInt.beginPath(); ctxInt.arc(p.x, p.y, 10 / state.scale, 0, Math.PI * 2); ctxInt.fill(); ctxInt.strokeStyle = '#000'; ctxInt.stroke(); }); }
+
+            if (state.currentTool === 'measure' && state.measurePoints.length > 0) {
+                ctxInt.strokeStyle = '#00ffcc'; ctxInt.lineWidth = 4 / state.scale; ctxInt.beginPath(); ctxInt.moveTo(state.measurePoints[0].x, state.measurePoints[0].y);
+                for(let i=1; i<state.measurePoints.length; i++) ctxInt.lineTo(state.measurePoints[i].x, state.measurePoints[i].y); ctxInt.stroke();
+            }
+
+            if (state.currentTool === 'template' && state.measurePoints.length === 2) {
+                const p1 = state.measurePoints[0], p2 = state.measurePoints[1]; const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+                ctxInt.save(); ctxInt.fillStyle = 'rgba(255, 0, 0, 0.4)'; ctxInt.strokeStyle = 'rgba(255, 0, 0, 0.8)'; ctxInt.lineWidth = 2 / state.scale; ctxInt.beginPath();
+                if (state.templateShape === 'sphere') { ctxInt.arc(p1.x, p1.y, dist, 0, Math.PI * 2); } 
+                else if (state.templateShape === 'cone') { const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x); const spread = Math.PI / 3.3; ctxInt.moveTo(p1.x, p1.y); ctxInt.arc(p1.x, p1.y, dist, angle - spread/2, angle + spread/2); ctxInt.closePath(); } 
+                else if (state.templateShape === 'cube') { const side = dist * Math.sqrt(2); ctxInt.rect(p1.x - side/2, p1.y - side/2, side, side); } 
+                else if (state.templateShape === 'line') { const w = (state.pxPerMeter ? state.pxPerMeter * 1.5 : state.pxPerUnit) || (10 / state.scale); const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x); ctxInt.translate(p1.x, p1.y); ctxInt.rotate(angle); ctxInt.rect(0, -w/2, dist, w); }
+                ctxInt.fill(); ctxInt.stroke(); ctxInt.restore();
+                ctxInt.fillStyle = 'white'; ctxInt.font = `bold ${16/state.scale}px sans-serif`; ctxInt.textAlign = 'center';
+                let txt = `${(dist / state.pxPerUnit).toFixed(1)} ${state.unitName}`; if (state.templateShape === 'cube') txt += ' hrana'; ctxInt.fillText(txt, p1.x + (p2.x - p1.x)/2, p1.y + (p2.y - p1.y)/2);
+            }
+
+            state.entities.forEach(ent => {
+                if (ent.type === 'pin' && state.isPJMode) { ctxInt.font = `${30/state.scale}px Arial`; ctxInt.textAlign = 'center'; ctxInt.textBaseline = 'middle'; ctxInt.fillText('📍', ent.x, ent.y); }
+                
+                if (state.selectedEntityId === ent.id && (!ent.isHidden || state.isPJMode)) { ctxInt.beginPath(); ctxInt.arc(ent.x, ent.y, ent.radius, 0, Math.PI * 2); ctxInt.strokeStyle = 'var(--accent)'; ctxInt.lineWidth = 6 / state.scale; ctxInt.stroke(); }
+            });
+
+            if (state.hoverX !== null && state.hoverY !== null) {
+                let pSize = 0, pShape = 'circle', showPreview = false;
+                if (state.currentTool === 'fog-brush') { 
+                    pSize = state.brushSize; pShape = state.fogShape; showPreview = true; 
+                    ctxInt.strokeStyle = state.fogMode === 'reveal' ? 'rgba(255, 255, 255, 0.8)' : 'rgba(255, 0, 0, 0.8)';
+                } 
+                else if (['pj-draw', 'pj-erase'].includes(state.currentTool) && state.pjShape.startsWith('freehand')) { 
+                    pSize = state.pjBrushSize / 2; pShape = state.pjShape === 'freehand_square' ? 'square' : 'circle'; showPreview = true; 
+                    ctxInt.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+                }
+                else if (state.currentTool === 'pj-stamp' && state.pjStampImage) { ctxInt.save(); const szEl = document.getElementById('pj-stamp-size'); const sz = szEl ? parseInt(szEl.value) : 60; const rotEl = document.getElementById('pj-stamp-rot'); const rad = rotEl ? parseInt(rotEl.value) * Math.PI / 180 : 0; ctxInt.globalAlpha = 0.5; ctxInt.translate(state.hoverX, state.hoverY); ctxInt.rotate(rad); ctxInt.drawImage(state.pjStampImage, -sz/2, -sz/2, sz, sz); ctxInt.restore(); }
+
+                if (showPreview && pSize > 0) {
+                    ctxInt.save(); ctxInt.beginPath(); if (pShape === 'square') ctxInt.rect(state.hoverX - pSize, state.hoverY - pSize, pSize * 2, pSize * 2); else ctxInt.arc(state.hoverX, state.hoverY, pSize, 0, Math.PI * 2); ctxInt.lineWidth = 2 / state.scale; ctxInt.stroke(); ctxInt.strokeStyle = 'rgba(0, 0, 0, 0.8)'; ctxInt.lineWidth = 1 / state.scale; ctxInt.stroke(); ctxInt.restore();
+                }
+            }
+        }
+
+        // --- NÁSTROJE LIST ---
+        const toolButtons = { 'move': document.getElementById('tool-move'), 'fog-brush': document.getElementById('tool-fog-brush'), 'measure': document.getElementById('tool-measure'), 'template': document.getElementById('tool-template'), 'player-draw': document.getElementById('tool-player-draw'), 'pj-draw': document.getElementById('tool-pj-draw'), 'pj-erase': document.getElementById('tool-pj-erase'), 'pj-text': document.getElementById('tool-pj-text'), 'pj-stamp': document.getElementById('tool-pj-stamp'), 'pj-pin': document.getElementById('tool-pj-pin'), 'pj-wall': document.getElementById('tool-pj-wall') };
+
+        Object.keys(toolButtons).forEach(tool => { 
+            toolButtons[tool]?.addEventListener('click', () => {
+                if (tool === 'fog-brush' && state.currentTool === 'fog-brush') {
+                    state.fogMode = state.fogMode === 'reveal' ? 'hide' : 'reveal';
+                    const btn = document.getElementById('tool-fog-brush');
+                    if(btn) btn.innerHTML = (state.fogMode === 'reveal' ? '👁️ ' : '⚫ ') + `<span class="btn-text">${state.fogMode === 'reveal' ? i18n[state.lang].reveal : i18n[state.lang].hide}</span>`;
+                }
+                switchTool(tool);
+            }); 
+        });
+
+        function switchTool(tool) {
+            state.currentTool = tool; if (tool !== 'calibrate') state.isCalibrating = false;
+            Object.values(toolButtons).forEach(btn => { if(btn) btn.classList.remove('active'); }); 
+            if (toolButtons[tool]) toolButtons[tool].classList.add('active');
+
+            const st = document.getElementById('sub-tools');
+            ['set-fog-brush', 'set-template', 'set-player-draw'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = 'none';
+            });
+            if (st) st.style.display = 'flex';
+
+            const pjSt = document.getElementById('pj-sub-tools');
+            ['set-pj-draw', 'set-pj-text', 'set-pj-stamp', 'set-pj-wall'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = 'none';
+            });
+
+            if (tool === 'fog-brush') { const e = document.getElementById('set-fog-brush'); if(e) e.style.display = 'flex'; viewport.style.cursor = 'crosshair'; } 
+            else if (['pj-draw', 'pj-erase'].includes(tool)) { const e = document.getElementById('set-pj-draw'); if(e) e.style.display = 'flex'; viewport.style.cursor = 'crosshair'; } 
+            else if (tool === 'pj-wall') { const e = document.getElementById('set-pj-wall'); if(e) e.style.display = 'flex'; viewport.style.cursor = 'crosshair'; }
+            else if (tool === 'pj-text') { const e = document.getElementById('set-pj-text'); if(e) e.style.display = 'flex'; viewport.style.cursor = 'text'; } 
+            else if (tool === 'pj-stamp') { const e = document.getElementById('set-pj-stamp'); if(e) e.style.display = 'flex'; viewport.style.cursor = 'crosshair'; } 
+            else if (tool === 'template') { const e = document.getElementById('set-template'); if(e) e.style.display = 'flex'; viewport.style.cursor = 'crosshair'; } 
+            else if (tool === 'player-draw') { const e = document.getElementById('set-player-draw'); if(e) e.style.display = 'flex'; viewport.style.cursor = 'crosshair'; } 
+            else if (tool === 'measure' || tool === 'calibrate' || tool === 'pj-pin') { viewport.style.cursor = 'crosshair'; } 
+            else if (tool === 'move') { viewport.style.cursor = 'grab'; } 
+            else { viewport.style.cursor = 'default'; }
+            
+            if (!['fog-brush', 'template', 'player-draw'].includes(tool)) {
+                if (st) st.style.display = 'none';
+            }
+            
+            renderAll();
+        }
+
+        // --- UKLÁDÁNÍ A NAČÍTÁNÍ ---
+        document.getElementById('btn-save')?.addEventListener('click', () => {
+            if (!state.mapLoaded && !state.floors[state.currentFloorIndex].isVideo) return;
+            saveCurrentFloorToMemory();
+            const cleanFloors = state.floors.map(f => { return { ...f, entities: f.entities.map(e => { const ce = {...e}; delete ce.img; return ce; }) }; });
+            const saveData = { type: 'campaign', floors: cleanFloors, currentFloorIndex: state.currentFloorIndex };
+            downloadJSON(saveData, "dnd-kampan.json", "Kampaň úspěšně uložena!");
+        });
+
+        document.getElementById('btn-save-floor')?.addEventListener('click', () => {
+            if (!state.mapLoaded && !state.floors[state.currentFloorIndex].isVideo) return;
+            saveCurrentFloorToMemory();
+            const f = state.floors[state.currentFloorIndex];
+            const cleanFloor = { ...f, entities: f.entities.map(e => { const ce = {...e}; delete ce.img; return ce; }) };
+            const saveData = { type: 'floor', floor: cleanFloor };
+            downloadJSON(saveData, `dnd-patro-${f.name.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.json`, "Patro úspěšně uloženo jako modul!");
+        });
+
+        function downloadJSON(data, filename, successMsg) {
+            const jsonString = JSON.stringify(data); const blob = new Blob([jsonString], {type: "application/json"}); const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+            showAlert(successMsg);
+        }
+
+        document.getElementById('state-loader')?.addEventListener('change', (e) => {
+            if (!e.target.files[0]) return; const reader = new FileReader();
+            reader.onload = (event) => {
+                try {
+                    const loadedData = JSON.parse(event.target.result);
+                    if (loadedData.type === 'campaign' || loadedData.floors) {
+                        state.floors = loadedData.floors; updateFloorSelect(); const fs = document.getElementById('floor-select'); if(fs) fs.selectedIndex = loadedData.currentFloorIndex || 0; loadFloorByIndex(loadedData.currentFloorIndex || 0); showAlert("Kampaň (všechna patra) načtena.");
+                    } else if (loadedData.type === 'floor') {
+                        if(state.floors.length >= 5) return showAlert("Nemohu přidat patro. Maximum je 5 map.");
+                        loadedData.floor.id = Date.now().toString(); state.floors.push(loadedData.floor); updateFloorSelect(); const fs = document.getElementById('floor-select'); if(fs) fs.selectedIndex = state.floors.length - 1; loadFloorByIndex(state.floors.length - 1); showAlert(`Modul (Patro) "${loadedData.floor.name}" přidáno do hry!`);
+                    }
+                } catch(err) { alert("Chyba při čtení JSON souboru."); }
+            }; reader.readAsText(e.target.files[0]); e.target.value = '';
+        });
+
+        function showAlert(msg) { const area = document.getElementById('notification-area'); if(!area) return; const div = document.createElement('div'); div.className = 'alert-msg'; div.innerText = msg; area.appendChild(div); setTimeout(() => { if(area.contains(div)) area.removeChild(div); }, 3500); }
+        document.getElementById('btn-fullscreen')?.addEventListener('click', () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(e => {}); else document.exitFullscreen(); });
+
+        // --- PWA INSTALACE ---
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./service-worker.js').catch(err => console.log('Chyba při registraci SW:', err));
+            });
+        }
+
+        let deferredPrompt;
+        const installBtn = document.getElementById('btn-install-pwa');
+        
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault(); 
+            deferredPrompt = e; 
+            if (installBtn) installBtn.style.display = 'inline-flex';
+        });
+        
+        installBtn?.addEventListener('click', async () => {
+            if (deferredPrompt) {
+                deferredPrompt.prompt();
+                const { outcome } = await deferredPrompt.userChoice;
+                if (outcome === 'accepted') {
+                    if (installBtn) installBtn.style.display = 'none';
+                }
+                deferredPrompt = null;
+            }
+        });
+
+        init();
+    </script>
+</body>
+</html>

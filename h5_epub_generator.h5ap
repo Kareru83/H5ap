@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="cs" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>H5 EPUB Generátor v2.5</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <!-- Použití robustnější knihovny html2pdf pro bezproblémový export včetně české diakritiky a stylů -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        /* Téma a Proměnné */
+        :root {
+            --primary: #2c3e50; --accent: #3498db; --success: #2ecc71; --danger: #e74c3c;
+            --bg: #f8f9fa; --panel-bg: #ffffff; --text: #333333; --border: #eeeeee;
+            --input-bg: #ffffff; --input-border: #cccccc; --toolbar-bg: #f1f1f1;
+        }
+        [data-theme="dark"] {
+            --primary: #6ab04c; --accent: #4834d4; --success: #20bf6b; --danger: #eb3b5a;
+            --bg: #1e272e; --panel-bg: #2d3436; --text: #dfe6e9; --border: #636e72;
+            --input-bg: #353b48; --input-border: #718093; --toolbar-bg: #353b48;
+        }
+
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 1100px; margin: 0 auto; padding: 1rem; background-color: var(--bg); color: var(--text); transition: all 0.3s ease; }
+        h1, h2, h3 { color: var(--primary); }
+        h1 { text-align: center; border-bottom: 2px solid var(--border); padding-bottom: 1rem; position: relative; display: flex; justify-content: center; align-items: center;}
+        
+        .header-buttons { position: absolute; right: 0; display: flex; gap: 0.5rem; }
+        .header-btn { background: var(--toolbar-bg); border: 1px solid var(--input-border); color: var(--text); padding: 0.4rem 0.8rem; border-radius: 4px; cursor: pointer; font-size: 0.9rem;}
+        .header-btn:hover { filter: brightness(0.9); }
+
+        .panel { background: var(--panel-bg); padding: 1.5rem; margin-bottom: 1.5rem; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); border: 1px solid var(--border); }
+        
+        /* Rozvržení Metadat */
+        .meta-layout { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+        .meta-fields { flex: 4; min-width: 300px; }
+        .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 1rem; }
+        
+        .meta-cover-preview { 
+            flex: 1; min-width: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            border: 2px dashed var(--input-border); border-radius: 8px; padding: 1rem; background: var(--toolbar-bg); position: relative; min-height: 220px;
+        }
+        .meta-cover-preview img { max-width: 100%; max-height: 250px; object-fit: contain; border-radius: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); display: none; }
+        .remove-cover-btn { 
+            position: absolute; top: -10px; right: -10px; background: var(--danger); color: white; border: none; 
+            border-radius: 50%; width: 28px; height: 28px; cursor: pointer; font-weight: bold; 
+            display: none; align-items: center; justify-content: center; box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .form-group { margin-bottom: 1rem; }
+        label { display: block; font-weight: bold; margin-bottom: 0.5rem; }
+        input[type="text"], input[type="file"], select {
+            width: 100%; padding: 0.8rem; background: var(--input-bg); color: var(--text);
+            border: 1px solid var(--input-border); border-radius: 4px; box-sizing: border-box; font-family: inherit;
+        }
+        .checkbox-label { display: flex; align-items: center; gap: 0.5rem; font-weight: normal; cursor: pointer;}
+        
+        /* Editor */
+        .editor-wrapper { border: 1px solid var(--input-border); border-radius: 4px; background: var(--input-bg); overflow: hidden; }
+        .toolbar { background: var(--toolbar-bg); padding: 0.5rem; border-bottom: 1px solid var(--input-border); display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+        .toolbar button { background: var(--panel-bg); color: var(--text); border: 1px solid var(--input-border); border-radius: 3px; padding: 0.4rem 0.6rem; cursor: pointer; font-size: 0.9rem; }
+        .toolbar button:hover { opacity: 0.8; }
+        .editor-content { padding: 1rem; min-height: 150px; max-height: 500px; overflow-y: auto; outline: none; line-height: 1.6; }
+        .editor-content img { max-width: 100%; height: auto; display: block; margin: 10px auto; }
+        
+        .stats { font-size: 0.8rem; color: #888; text-align: right; padding: 0.2rem 1rem; background: var(--toolbar-bg); border-top: 1px solid var(--input-border); }
+
+        /* Tlačítka */
+        .btn { background: var(--accent); color: white; border: none; padding: 0.8rem 1.2rem; border-radius: 4px; cursor: pointer; font-weight: bold; display: inline-flex; align-items: center; justify-content: center; transition: 0.2s;}
+        .btn:hover { filter: brightness(1.1); }
+        .btn-success { background: var(--success); font-size: 1.2rem; padding: 1rem; width: 100%; margin-top: 1rem;}
+        .btn-danger { background: var(--danger); padding: 0.4rem 0.8rem; }
+        .project-controls { display: flex; gap: 1rem; justify-content: center; margin-bottom: 1.5rem; flex-wrap: wrap;}
+
+        /* Drag & Drop Kapitoly */
+        .chapter-box { position: relative; border-left: 5px solid var(--accent); transition: transform 0.2s; }
+        .chapter-box.dragging { opacity: 0.5; transform: scale(0.98); }
+        .drag-handle { cursor: grab; font-size: 1.5rem; padding: 0.5rem; color: #888; user-select: none; }
+        .flex-between { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;}
+        
+        .chapter-toolbar { display: flex; gap: 0.5rem; flex-wrap: wrap; background: var(--toolbar-bg); padding: 0.5rem; border-radius: 4px; border: 1px solid var(--input-border); margin-bottom: 1rem;}
+        .chapter-toolbar .btn { padding: 0.3rem 0.6rem; font-size: 0.85rem; }
+
+        /* Modaly */
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5); backdrop-filter: blur(2px); }
+        .modal-content { background-color: var(--panel-bg); color: var(--text); margin: 5% auto; padding: 2rem; border-radius: 8px; width: 90%; max-width: 600px; position: relative; border: 1px solid var(--border); box-shadow: 0 10px 25px rgba(0,0,0,0.2);}
+        .close-modal { color: var(--text); position: absolute; top: 10px; right: 20px; font-size: 28px; font-weight: bold; cursor: pointer; }
+        
+        .preview-content { background-color: #f4edd8; color: #333; height: 75vh; overflow-y: auto; font-family: 'Georgia', serif; font-size: 1.1rem; line-height: 1.8; }
+        .preview-content .close-modal { color: #555; }
+        
+        .export-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
+        .settings-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); }
+        
+        #toast { position: fixed; bottom: 20px; right: 20px; background: var(--success); color: white; padding: 10px 20px; border-radius: 4px; display: none; z-index: 999; box-shadow: 0 4px 6px rgba(0,0,0,0.2);}
+    </style>
+</head>
+<body>
+
+    <h1>
+        <span data-i18n="app_title">📚 H5 EPUB Generátor</span>
+        <div class="header-buttons">
+            <button class="header-btn" onclick="openModal('settingsModal')"><span data-i18n="settings_title">⚙️ Nastavení</span></button>
+        </div>
+    </h1>
+    
+    <div id="toast">Automaticky uloženo</div>
+
+    <!-- Hlavní tlačítka -->
+    <div class="project-controls">
+        <button class="btn" style="background:#f39c12;" onclick="newProject()">📄 <span data-i18n="btn_new">Nový projekt</span></button>
+        <button class="btn" style="background:#9b59b6;" onclick="openModal('exportModal')">📤 <span data-i18n="btn_export">Export / Uložit</span></button>
+        <button class="btn" style="background:#6c757d;" onclick="document.getElementById('file-input').click()">📂 <span data-i18n="btn_load_pc">Načíst z PC</span></button>
+        <input type="file" id="file-input" style="display:none" accept=".json,.html,.htm,.h5b" onchange="loadExternalFile(event)">
+    </div>
+
+    <!-- 1. Metadata a Vzhled -->
+    <div class="panel">
+        <h2 data-i18n="tab_meta">1. Metadata a Vzhled</h2>
+        <div class="meta-layout">
+            <div class="meta-fields">
+                <div class="meta-grid">
+                    <div class="form-group">
+                        <label data-i18n="lbl_title">Název knihy:</label>
+                        <input type="text" id="book-title" data-i18n-ph="ph_title" placeholder="Např. Sbírka povídek">
+                    </div>
+                    <div class="form-group">
+                        <label data-i18n="lbl_author">Hlavní autor:</label>
+                        <input type="text" id="book-author" data-i18n-ph="ph_author" placeholder="Např. Jan Novák">
+                    </div>
+                    <div class="form-group"><label data-i18n="lbl_lang">Jazyk:</label><input type="text" id="book-lang" value="cs"></div>
+                    <div class="form-group">
+                        <label data-i18n="lbl_style">Šablona vzhledu (CSS):</label>
+                        <select id="book-style">
+                            <option value="default" data-i18n="opt_def">Výchozí (Základní)</option>
+                            <option value="classic" data-i18n="opt_clas">Klasický román</option>
+                            <option value="modern" data-i18n="opt_mod">Moderní</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label data-i18n="lbl_font">Vlastní písmo (volitelné TTF/OTF):</label>
+                        <input type="file" id="font-input" accept=".ttf,.otf" onchange="handleFontUpload(event)">
+                    </div>
+                    <div class="form-group">
+                        <label data-i18n="lbl_cover">Obálka (Obrázek):</label>
+                        <input type="file" id="cover-input" accept="image/*" onchange="handleImageUpload(event, 'cover')">
+                    </div>
+                </div>
+
+                <hr style="margin: 1.5rem 0; border: 0; border-top: 1px solid var(--border);">
+                
+                <h3 data-i18n="lbl_structure" style="margin-top:0;">Struktura a stránkování</h3>
+                <div class="meta-grid">
+                    <!-- Obsah (TOC) -->
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="toc-enabled" onchange="saveAutoDraft()"> 
+                            <strong data-i18n="lbl_toc_enable">Vytvořit viditelný obsah (TOC)</strong>
+                        </label>
+                        <select id="toc-position" onchange="saveAutoDraft()" style="margin-top:0.5rem;">
+            <option value="start-before" data-i18n="opt_start_before">Umístění: Před úvod (začátek)</option>
+            <option value="start-after" data-i18n="opt_start_after">Umístění: Za úvod</option>
+            <option value="end-before" data-i18n="opt_end_before">Umístění: Před tiráž</option>
+            <option value="end-after" data-i18n="opt_end_after">Umístění: Za tiráž (konec)</option>
+        </select>
+        <select id="toc-interactive" onchange="saveAutoDraft()" style="margin-top:0.5rem;">
+                            <option value="true" data-i18n="opt_toc_int">Typ: Interaktivní (odkazy)</option>
+                            <option value="false" data-i18n="opt_toc_stat">Typ: Statický text</option>
+                        </select>
+                    </div>
+                    <!-- Stránkování -->
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="page-enabled" onchange="saveAutoDraft()"> 
+                            <strong data-i18n="lbl_page_enable">Číslování stránek (Tisk / PDF / DOCX)</strong>
+                        </label>
+                        <select id="page-position" onchange="saveAutoDraft()" style="margin-top:0.5rem;">
+                            <option value="bottom-center" data-i18n="opt_pos_bc">Zápatí - na střed</option>
+                            <option value="bottom-right" data-i18n="opt_pos_br">Zápatí - vpravo</option>
+                            <option value="top-center" data-i18n="opt_pos_tc">Záhlaví - na střed</option>
+                            <option value="top-right" data-i18n="opt_pos_tr">Záhlaví - vpravo</option>
+                        </select>
+                        <input type="text" id="page-pattern" value="- {page} -" data-i18n-ph="ph_page_pat" placeholder="Vzor: - {page} -" oninput="saveAutoDraft()" style="margin-top:0.5rem;">
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Náhled Obálky -->
+            <div class="meta-cover-preview" id="cover-preview-container">
+                <span id="cover-placeholder" style="color: #888; font-size: 0.9rem; text-align: center;" data-i18n="lbl_no_cover">Zatím bez obálky</span>
+                <img id="cover-preview" src="" alt="Náhled obálky">
+                <button class="remove-cover-btn" id="remove-cover-btn" onclick="removeCover()" title="Odstranit obálku">X</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Úvod -->
+    <div class="panel">
+        <h2 data-i18n="tab_intro">2. Úvodní slovo (volitelné)</h2>
+        <input type="text" id="intro-title" data-i18n-ph="ph_intro" placeholder="Nadpis úvodu (např. Předmluva)" style="margin-bottom: 10px;">
+        <div class="editor-wrapper">
+            <div class="toolbar" id="toolbar-intro"></div>
+            <div class="editor-content" id="intro-content" contenteditable="true" oninput="saveAutoDraft()"></div>
+        </div>
+    </div>
+
+    <!-- 3. Kapitoly -->
+    <h2 data-i18n="tab_chaps">3. Kapitoly / Povídky</h2>
+    <div id="chapters-container"></div>
+    
+    <button class="btn" onclick="addChapter()" style="width: 100%; margin-bottom: 2rem; font-size: 1.1rem;" data-i18n="btn_add">+ Přidat další povídku</button>
+
+    <!-- 4. Tiráž -->
+    <div class="panel">
+        <h2 data-i18n="tab_colo">4. Tiráž a Závěr (volitelné)</h2>
+        <div class="editor-wrapper">
+            <div class="toolbar" id="toolbar-colophon"></div>
+            <div class="editor-content" id="colophon-content" contenteditable="true" oninput="saveAutoDraft()"></div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal">
+        <div class="modal-content">
+            <span class="close-modal" onclick="closeModal('settingsModal')">&times;</span>
+            <h2 data-i18n="settings_title">Nastavení</h2>
+            
+            <div class="settings-row">
+                <strong data-i18n="lbl_lang_app">Jazyk aplikace:</strong>
+                <select id="app-lang-select" onchange="changeLanguage(this.value)" style="width:150px; padding:0.4rem;">
+                    <option value="cs">Čeština</option>
+                    <option value="en">English</option>
+                    <option value="de">Deutsch</option>
+                    <option value="es">Español</option>
+                    <option value="fr">Français</option>
+                    <option value="ja">日本語</option>
+                </select>
+            </div>
+            <div class="settings-row">
+                <strong data-i18n="lbl_dark_mode">Tmavý režim:</strong>
+                <button class="btn" onclick="toggleTheme()" data-i18n="btn_toggle">Přepnout</button>
+            </div>
+            <div class="settings-row">
+                <strong data-i18n="lbl_info">Informace:</strong>
+                <span style="color:#888;">H5 EPUB Generátor v2.5</span>
+            </div>
+
+            <h3 data-i18n="lbl_actions" style="margin-top: 1rem;">Rychlé akce</h3>
+            <div class="project-controls" style="margin-top: 1rem;">
+                <button class="btn" style="background:#f39c12;" onclick="newProject(); closeModal('settingsModal');" data-i18n="btn_new">Nový projekt</button>
+                <button class="btn" style="background:#9b59b6;" onclick="closeModal('settingsModal'); openModal('exportModal');" data-i18n="btn_export">Export / Uložit</button>
+                <button class="btn" style="background:#6c757d;" onclick="document.getElementById('file-input').click(); closeModal('settingsModal');" data-i18n="btn_load_pc">Načíst z PC</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Export Modal -->
+    <div id="exportModal" class="modal">
+        <div class="modal-content">
+            <span class="close-modal" onclick="closeModal('exportModal')">&times;</span>
+            <h2 data-i18n="export_title">📤 Export a Uložit projekt</h2>
+            <p data-i18n="export_desc">Vyberte formát pro stažení. Pro zpětné načtení používejte formát HTML, H5B nebo záložní JSON.</p>
+            <div class="export-grid">
+                <button class="btn" style="background:var(--success); margin:0;" onclick="generateEPUB()">📚 EPUB (E-kniha)</button>
+                <button class="btn" style="background:#16a085; margin:0;" onclick="exportHTML(true)">📦 H5B (Projekt H5)</button>
+                <button class="btn" style="background:#c0392b; margin:0;" onclick="exportPDF()">🖨️ PDF (Tisk)</button>
+                <button class="btn" style="background:#2980b9; margin:0;" onclick="exportDOCX()">📝 DOCX (Word)</button>
+                <button class="btn" style="background:#e67e22; margin:0;" onclick="exportHTML(false)">🌐 HTML (Web / Záloha)</button>
+                <button class="btn" style="background:#7f8c8d; margin:0;" onclick="exportTXT()">📄 TXT (Čistý text)</button>
+                <button class="btn" style="background:#34495e; margin:0; grid-column: span 2;" onclick="saveProjectFile()">💾 JSON (Projekt)</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reader Preview Modal -->
+    <div id="previewModal" class="modal">
+        <div class="modal-content preview-content">
+            <span class="close-modal" onclick="closeModal('previewModal')">&times;</span>
+            <div id="previewBody"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- GLOBÁLNÍ DATA ---
+        let chapterCount = 0;
+        let coverDataUrl = null, coverMime = null;
+        let customFontUrl = null, customFontExt = null;
+        const H5_IDENTIFIER = '<meta name="H5-Generator" content="v2.5">';
+
+        // --- SLOVNÍK (i18n) ---
+        const dict = {
+            'cs': { app_title: '📚 H5 EPUB Generátor', settings_title: '⚙️ Nastavení', btn_new: 'Nový projekt', btn_export: 'Export / Uložit', btn_load_pc: 'Načíst z PC', tab_meta: '1. Metadata a Vzhled', lbl_title: 'Název knihy:', lbl_author: 'Hlavní autor:', lbl_lang: 'Jazyk:', lbl_style: 'Šablona vzhledu (CSS):', opt_def: 'Výchozí (Základní)', opt_clas: 'Klasický román', opt_mod: 'Moderní', lbl_font: 'Vlastní písmo (volitelné TTF/OTF):', lbl_cover: 'Obálka (Obrázek):', lbl_no_cover: 'Zatím bez obálky', lbl_structure: 'Struktura a stránkování', lbl_toc_enable: 'Vytvořit viditelný obsah (TOC)', opt_start_before: 'Umístění: Před úvod', opt_start_after: 'Umístění: Za úvod', opt_end_before: 'Umístění: Před tiráž', opt_end_after: 'Umístění: Za tiráž', opt_toc_int: 'Typ: Interaktivní (odkazy)', opt_toc_stat: 'Typ: Statický text', lbl_page_enable: 'Číslování stránek (Tisk / PDF / DOCX)', opt_pos_bc: 'Zápatí - na střed', opt_pos_br: 'Zápatí - vpravo', opt_pos_tc: 'Záhlaví - na střed', opt_pos_tr: 'Záhlaví - vpravo', ph_page_pat: 'Vzor: - {page} -', tab_intro: '2. Úvodní slovo (volitelné)', tab_chaps: '3. Kapitoly / Povídky', btn_add: '+ Přidat další povídku', tab_colo: '4. Tiráž a Závěr (volitelné)', lbl_lang_app: 'Jazyk aplikace:', lbl_dark_mode: 'Tmavý režim:', btn_toggle: 'Přepnout', lbl_info: 'Informace:', lbl_actions: 'Rychlé akce', export_title: '📤 Export a Uložit projekt', export_desc: 'Vyberte formát pro stažení. Pro zpětné načtení používejte formát HTML, H5B nebo záložní JSON.', ph_title: 'Např. Sbírka povídek', ph_author: 'Např. Jan Novák', ph_intro: 'Nadpis úvodu (např. Předmluva)', chap_title: 'Kapitola', chap_ph: 'Název kapitoly...', chap_auth: 'Vlastní autor povídky', chap_auth_ph: 'Jméno autora povídky...', chap_notes: 'Přidat poznámky pod čarou (Endnotes)', chap_include: 'Zobrazit v knize (export)', btn_chap_load: '📂 Načíst text', btn_chap_save_html: '⬇️ HTML', btn_chap_save_txt: '⬇️ TXT', btn_preview: '👁️ Náhled', btn_delete: 'X Smazat', msg_restore: 'Našli jsme rozpracovaný projekt z minula. Chcete jej obnovit?', msg_new: 'Opravdu smazat aktuální práci a začít nový projekt?' },
+            'en': { app_title: '📚 H5 EPUB Generator', settings_title: '⚙️ Settings', btn_new: 'New Project', btn_export: 'Export / Save', btn_load_pc: 'Load from PC', tab_meta: '1. Metadata & Style', lbl_title: 'Book Title:', lbl_author: 'Main Author:', lbl_lang: 'Language:', lbl_style: 'Style Template:', opt_def: 'Default', opt_clas: 'Classic Novel', opt_mod: 'Modern', lbl_font: 'Custom Font:', lbl_cover: 'Cover:', lbl_no_cover: 'No cover yet', lbl_structure: 'Structure & Pagination', lbl_toc_enable: 'Generate visible Table of Contents', opt_start_before: 'Position: Before Intro', opt_start_after: 'Position: After Intro', opt_end_before: 'Position: Before Colophon', opt_end_after: 'Position: After Colophon', opt_toc_int: 'Type: Interactive (links)', opt_toc_stat: 'Type: Static text', lbl_page_enable: 'Page Numbering (Print / PDF / DOCX)', opt_pos_bc: 'Footer - Center', opt_pos_br: 'Footer - Right', opt_pos_tc: 'Header - Center', opt_pos_tr: 'Header - Right', ph_page_pat: 'Pattern: - {page} -', tab_intro: '2. Introduction (optional)', tab_chaps: '3. Chapters / Stories', btn_add: '+ Add another chapter', tab_colo: '4. Colophon & Conclusion', lbl_lang_app: 'App Language:', lbl_dark_mode: 'Dark Mode:', btn_toggle: 'Toggle', lbl_info: 'Information:', lbl_actions: 'Quick Actions', export_title: '📤 Export and Save Project', export_desc: 'Select format. Use HTML, H5B or JSON for importing.', ph_title: 'E.g. Collection of Stories', ph_author: 'E.g. John Doe', ph_intro: 'Intro Title', chap_title: 'Chapter', chap_ph: 'Chapter title...', chap_auth: 'Custom chapter author', chap_auth_ph: 'Author name...', chap_notes: 'Add Endnotes', chap_include: 'Include in book', btn_chap_load: '📂 Load text', btn_chap_save_html: '⬇️ HTML', btn_chap_save_txt: '⬇️ TXT', btn_preview: '👁️ Preview', btn_delete: 'X Delete', msg_restore: 'Found a previously saved project. Restore it?', msg_new: 'Delete current work and start a new project?' }
+        };
+
+        let currentAppLang = localStorage.getItem('h5_app_lang') || 'cs';
+        function t(key) { return dict[currentAppLang]?.[key] || dict['cs'][key] || key; }
+
+        function changeLanguage(lang) {
+            currentAppLang = lang;
+            localStorage.setItem('h5_app_lang', lang);
+            applyLanguage();
+        }
+
+        function applyLanguage() {
+            document.getElementById('app-lang-select').value = currentAppLang;
+            document.querySelectorAll('[data-i18n]').forEach(el => { el.innerHTML = t(el.getAttribute('data-i18n')); });
+            document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.getAttribute('data-i18n-ph')); });
+            document.querySelectorAll('.chap-box-translate').forEach(box => {
+                box.querySelector('.chap-title-label').innerText = t('chap_title');
+                box.querySelector('.chap-title').placeholder = t('chap_ph');
+                box.querySelector('.chap-has-author-label').innerText = t('chap_auth');
+                box.querySelector('.chap-author').placeholder = t('chap_auth_ph');
+                box.querySelector('.chap-notes-label').innerText = t('chap_notes');
+                box.querySelector('.chap-include-label').innerText = t('chap_include');
+                box.querySelector('.btn-chap-load').innerText = t('btn_chap_load');
+                box.querySelector('.btn-preview').innerHTML = t('btn_preview');
+                box.querySelector('.btn-delete').innerHTML = t('btn_delete');
+            });
+        }
+
+        // --- UI & MODALS ---
+        function toggleTheme() {
+            const body = document.documentElement;
+            const newTheme = body.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+            body.setAttribute('data-theme', newTheme);
+            localStorage.setItem('epub_theme', newTheme);
+        }
+
+        function openModal(id) { document.getElementById(id).style.display = 'block'; }
+        function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+        // --- EDITOR & TOOLBAR ---
+        function createToolbar(toolbarId, targetEditorId) {
+            const toolbar = document.getElementById(toolbarId);
+            const imgInputId = `img-input-${Math.random().toString(36).substr(2, 9)}`;
+            toolbar.innerHTML = `
+                <button type="button" title="Tučné" onclick="document.execCommand('bold')"><b>B</b></button>
+                <button type="button" title="Kurzíva" onclick="document.execCommand('italic')"><i>I</i></button>
+                <button type="button" title="Podtržené" onclick="document.execCommand('underline')"><u>U</u></button>
+                <button type="button" title="Nadpis H3" onclick="document.execCommand('formatBlock', false, 'H3')">H3</button>
+                <button type="button" title="Odstavec" onclick="document.execCommand('formatBlock', false, 'P')">¶</button>
+                <input type="file" id="${imgInputId}" style="display:none" accept="image/*" onchange="insertImageToEditor(event, '${targetEditorId}')">
+                <button type="button" title="Obrázek" onclick="document.getElementById('${imgInputId}').click()">🖼️</button>
+            `;
+        }
+
+        function insertImageToEditor(event, editorId) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                document.getElementById(editorId).focus();
+                document.execCommand('insertImage', false, e.target.result);
+                updateStats(editorId);
+                saveAutoDraft();
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function updateStats(editorId) {
+            const editor = document.getElementById(editorId);
+            const statsEl = document.getElementById(`stats-${editorId}`);
+            if (!editor || !statsEl) return;
+            const text = editor.innerText || "";
+            const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+            statsEl.innerText = `Slov: ${words} | Znaků: ${text.length}`;
+        }
+
+        // --- OBRÁZKY (OBÁLKA) A FONTY ---
+        function handleImageUpload(event, type) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = e => { 
+                if (type === 'cover') { 
+                    coverDataUrl = e.target.result; 
+                    coverMime = file.type; 
+                    updateCoverPreview();
+                    saveAutoDraft(); 
+                } 
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function updateCoverPreview() {
+            const preview = document.getElementById('cover-preview');
+            const placeholder = document.getElementById('cover-placeholder');
+            const btn = document.getElementById('remove-cover-btn');
+            if (coverDataUrl) {
+                preview.src = coverDataUrl;
+                preview.style.display = 'block';
+                placeholder.style.display = 'none';
+                btn.style.display = 'flex';
+            } else {
+                preview.src = '';
+                preview.style.display = 'none';
+                placeholder.style.display = 'block';
+                btn.style.display = 'none';
+                document.getElementById('cover-input').value = "";
+            }
+        }
+
+        function removeCover() {
+            coverDataUrl = null;
+            coverMime = null;
+            updateCoverPreview();
+            saveAutoDraft();
+        }
+
+        function handleFontUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = e => { customFontUrl = e.target.result; customFontExt = file.name.split('.').pop(); saveAutoDraft(); };
+            reader.readAsDataURL(file);
+        }
+
+        // --- KAPITOLY (Povídky) ---
+        function addChapter(data = {}) {
+            chapterCount++;
+            const chapId = `chapter-${chapterCount}`;
+            const editorId = `editor-${chapId}`;
+            const notesId = `notes-${chapId}`;
+            
+            const div = document.createElement('div');
+            div.className = 'panel chapter-box chap-box-translate';
+            div.id = chapId; div.draggable = true;
+            
+            div.addEventListener('dragstart', handleDragStart);
+            div.addEventListener('dragover', handleDragOver);
+            div.addEventListener('drop', handleDrop);
+            div.addEventListener('dragend', handleDragEnd);
+
+            div.innerHTML = `
+                <div class="flex-between">
+                    <div style="display:flex; align-items:center;">
+                        <span class="drag-handle" title="Přesunout kapitolu">☰</span>
+                        <h2 style="margin:0;" class="chap-title-label">${t('chap_title')}</h2>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:0.5rem;">
+                        <label style="display:flex; align-items:center; gap:0.2rem; cursor:pointer; font-size:0.9rem; margin-right:10px;">
+                            <input type="checkbox" class="chap-include" ${data.include !== false ? 'checked' : ''} onchange="saveAutoDraft()">
+                            <span class="chap-include-label">${t('chap_include')}</span>
+                        </label>
+                        <button class="btn btn-preview" style="background:#8e44ad; padding: 0.4rem;" onclick="showPreview('${chapId}')">${t('btn_preview')}</button>
+                        <button class="btn btn-danger btn-delete" onclick="document.getElementById('${chapId}').remove(); saveAutoDraft();">${t('btn_delete')}</button>
+                    </div>
+                </div>
+                
+                <div class="chapter-toolbar">
+                    <input type="file" id="file-${chapId}" style="display:none;" accept=".txt,.html,.htm" onchange="loadChapterFile(event, '${editorId}')">
+                    <button class="btn" style="background:#34495e;" onclick="document.getElementById('file-${chapId}').click()"><span class="btn-chap-load">${t('btn_chap_load')}</span></button>
+                    <div style="border-left: 1px solid var(--input-border); margin: 0 5px;"></div>
+                    <button class="btn" style="background:#27ae60;" onclick="exportChapterHTML('${chapId}')">⬇️ HTML</button>
+                    <button class="btn" style="background:#2980b9;" onclick="exportChapterTXT('${chapId}')">⬇️ TXT</button>
+                </div>
+                
+                <div class="form-group"><input type="text" class="chap-title" placeholder="${t('chap_ph')}" value="${escapeHtml(data.title || '')}" oninput="saveAutoDraft()"></div>
+                <div class="form-group">
+                    <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom: 0.5rem;">
+                        <input type="checkbox" id="check-author-${chapId}" class="chap-has-author" ${data.hasAuthor ? 'checked' : ''} onchange="document.getElementById('input-author-${chapId}').style.display = this.checked ? 'block' : 'none'; saveAutoDraft()">
+                        <label for="check-author-${chapId}" class="chap-has-author-label" style="margin:0; font-weight:normal; cursor:pointer;">${t('chap_auth')}</label>
+                    </div>
+                    <input type="text" id="input-author-${chapId}" class="chap-author" placeholder="${t('chap_auth_ph')}" value="${escapeHtml(data.author || '')}" style="display: ${data.hasAuthor ? 'block' : 'none'};" oninput="saveAutoDraft()">
+                </div>
+                <div class="form-group">
+                    <div class="editor-wrapper">
+                        <div class="toolbar" id="toolbar-${chapId}"></div>
+                        <div class="editor-content chap-content" id="${editorId}" contenteditable="true" oninput="updateStats('${editorId}'); saveAutoDraft();">${data.content || '<p><br></p>'}</div>
+                        <div class="stats" id="stats-${editorId}">Slov: 0 | Znaků: 0</div>
+                    </div>
+                </div>
+                <details><summary style="cursor:pointer; color:#888;" class="chap-notes-label">${t('chap_notes')}</summary>
+                    <div class="editor-wrapper" style="margin-top:10px;">
+                        <div class="toolbar" id="toolbar-notes-${chapId}"></div>
+                        <div class="editor-content chap-notes" id="${notesId}" contenteditable="true" oninput="saveAutoDraft()">${data.notes || ''}</div>
+                    </div>
+                </details>
+            `;
+            document.getElementById('chapters-container').appendChild(div);
+            createToolbar(`toolbar-${chapId}`, editorId); createToolbar(`toolbar-notes-${chapId}`, notesId);
+            updateStats(editorId);
+        }
+
+        let draggedItem = null;
+        function handleDragStart(e) { draggedItem = this; e.dataTransfer.effectAllowed = 'move'; this.classList.add('dragging'); }
+        function handleDragOver(e) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; return false; }
+        function handleDrop(e) {
+            e.stopPropagation();
+            if (draggedItem !== this) {
+                const container = this.parentNode; const items = Array.from(container.children);
+                if (items.indexOf(draggedItem) < items.indexOf(this)) this.after(draggedItem); else this.before(draggedItem);
+                saveAutoDraft();
+            }
+            return false;
+        }
+        function handleDragEnd(e) { this.classList.remove('dragging'); }
+
+        function showPreview(chapId) {
+            const box = document.getElementById(chapId);
+            const title = box.querySelector('.chap-title').value;
+            const hasAuthor = box.querySelector('.chap-has-author').checked;
+            const author = box.querySelector('.chap-author').value;
+            const content = box.querySelector('.chap-content').innerHTML;
+            let html = `<h2>${title}</h2>`;
+            if (hasAuthor && author) html += `<h4 style="text-align:center; color:#555;">${author}</h4>`;
+            html += `<div>${content}</div>`;
+            document.getElementById('previewBody').innerHTML = html;
+            openModal('previewModal');
+        }
+
+        function escapeHtml(text) { return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+        // --- SPECIFICKÉ FUNKCE PRO JEDNU KAPITOLU ---
+        function loadChapterFile(event, editorId) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                let content = e.target.result;
+                if (file.name.endsWith('.txt')) {
+                    content = content.split(/\r?\n/).map(line => line.trim() ? `<p>${escapeHtml(line)}</p>` : '<p><br></p>').join('');
+                } else if (file.name.endsWith('.html') || file.name.endsWith('.htm')) {
+                    const parser = new DOMParser();
+                    const doc = parser.parseFromString(content, 'text/html');
+                    if (doc.body) content = doc.body.innerHTML;
+                }
+                document.getElementById(editorId).innerHTML = content;
+                updateStats(editorId);
+                saveAutoDraft();
+            };
+            reader.readAsText(file);
+            event.target.value = ""; 
+        }
+
+        function exportChapterHTML(chapId) {
+            const box = document.getElementById(chapId);
+            const title = box.querySelector('.chap-title').value || 'Kapitola';
+            const hasAuthor = box.querySelector('.chap-has-author').checked;
+            const author = box.querySelector('.chap-author').value;
+            const content = box.querySelector('.chap-content').innerHTML;
+            const notes = box.querySelector('.chap-notes').innerHTML;
+            
+            let html = `<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n<title>${escapeHtml(title)}</title>\n</head>\n<body style="font-family: sans-serif; max-width: 800px; margin: 2rem auto; line-height: 1.6;">\n`;
+            html += `<h2>${escapeHtml(title)}</h2>\n`;
+            if (hasAuthor && author) html += `<h4 style="color:#555;">Autor: ${escapeHtml(author)}</h4>\n`;
+            html += `<div>${content}</div>\n`;
+            if (notes && notes !== '<p><br></p>') html += `<hr/><h3>Poznámky</h3><div>${notes}</div>\n`;
+            html += `</body>\n</html>`;
+            saveAs(new Blob([html], { type: "text/html;charset=utf-8" }), `${title.replace(/[^a-z0-9]/gi, '_')}.html`);
+        }
+
+        function exportChapterTXT(chapId) {
+            const box = document.getElementById(chapId);
+            const title = box.querySelector('.chap-title').value || 'Kapitola';
+            const hasAuthor = box.querySelector('.chap-has-author').checked;
+            const author = box.querySelector('.chap-author').value;
+            
+            let txt = `${title}\n`;
+            if (hasAuthor && author) txt += `Autor: ${author}\n`;
+            txt += `\n`;
+            
+            const tempDiv = document.createElement('div');
+            tempDiv.innerHTML = box.querySelector('.chap-content').innerHTML.replace(/<p[^>]*>/gi, '\n').replace(/<\/p>/gi, '').replace(/<br[^>]*>/gi, '\n');
+            txt += tempDiv.textContent.trim() + `\n`;
+
+            const notesHtml = box.querySelector('.chap-notes').innerHTML;
+            if (notesHtml && notesHtml !== '<p><br></p>') {
+                 tempDiv.innerHTML = notesHtml.replace(/<p[^>]*>/gi, '\n').replace(/<\/p>/gi, '').replace(/<br[^>]*>/gi, '\n');
+                 txt += `\n--- Poznámky ---\n` + tempDiv.textContent.trim() + `\n`;
+            }
+            saveAs(new Blob([txt], { type: "text/plain;charset=utf-8" }), `${title.replace(/[^a-z0-9]/gi, '_')}.txt`);
+        }
+
+        // --- ULOŽENÍ A NAČTENÍ PROJEKTU ---
+        function getProjectData() {
+            return {
+                title: document.getElementById('book-title').value, author: document.getElementById('book-author').value,
+                lang: document.getElementById('book-lang').value, style: document.getElementById('book-style').value,
+                tocEnabled: document.getElementById('toc-enabled').checked,
+                tocPosition: document.getElementById('toc-position').value,
+                tocInteractive: document.getElementById('toc-interactive').value,
+                pageEnabled: document.getElementById('page-enabled').checked,
+                pagePosition: document.getElementById('page-position').value,
+                pagePattern: document.getElementById('page-pattern').value,
+                introTitle: document.getElementById('intro-title').value, introContent: document.getElementById('intro-content').innerHTML,
+                colophonContent: document.getElementById('colophon-content').innerHTML,
+                coverData: coverDataUrl, coverMime: coverMime, fontData: customFontUrl, fontExt: customFontExt,
+                chapters: Array.from(document.querySelectorAll('.chapter-box')).map(box => ({
+                    include: box.querySelector('.chap-include').checked,
+                    title: box.querySelector('.chap-title').value,
+                    hasAuthor: box.querySelector('.chap-has-author').checked,
+                    author: box.querySelector('.chap-author').value,
+                    content: box.querySelector('.chap-content').innerHTML,
+                    notes: box.querySelector('.chap-notes').innerHTML
+                }))
+            };
+        }
+
+        function loadProjectData(data) {
+            document.getElementById('book-title').value = data.title || ""; document.getElementById('book-author').value = data.author || "";
+            document.getElementById('book-lang').value = data.lang || "cs"; document.getElementById('book-style').value = data.style || "default";
+            
+            document.getElementById('toc-enabled').checked = data.tocEnabled || false;
+            document.getElementById('toc-position').value = data.tocPosition || "start";
+            document.getElementById('toc-interactive').value = data.tocInteractive || "true";
+            document.getElementById('page-enabled').checked = data.pageEnabled || false;
+            document.getElementById('page-position').value = data.pagePosition || "bottom-center";
+            document.getElementById('page-pattern').value = data.pagePattern || "- {page} -";
+            
+            document.getElementById('intro-title').value = data.introTitle || ""; document.getElementById('intro-content').innerHTML = data.introContent || "";
+            document.getElementById('colophon-content').innerHTML = data.colophonContent || "";
+            
+            if(data.coverData) { coverDataUrl = data.coverData; coverMime = data.coverMime; } else { coverDataUrl = null; coverMime = null; }
+            updateCoverPreview();
+            
+            if(data.fontData) { customFontUrl = data.fontData; customFontExt = data.fontExt; }
+            
+            document.getElementById('chapters-container').innerHTML = "";
+            if (data.chapters && data.chapters.length > 0) data.chapters.forEach(chap => addChapter(chap)); else addChapter();
+        }
+
+        function saveAutoDraft() { localStorage.setItem('epub_autosave', JSON.stringify(getProjectData())); }
+        function saveProjectFile() { saveAs(new Blob([JSON.stringify(getProjectData(), null, 2)], { type: "application/json" }), "projekt.json"); closeModal('settingsModal'); }
+        function newProject() { if(confirm(t('msg_new'))) { localStorage.removeItem('epub_autosave'); location.reload(); } }
+        
+        setInterval(() => { saveAutoDraft(); const toast = document.getElementById('toast'); toast.style.display = 'block'; setTimeout(() => toast.style.display = 'none', 2000); }, 30000);
+
+        // --- IMPORT LOGIKA (Z HTML, H5B a JSON) ---
+        function loadExternalFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                const content = e.target.result;
+                if (file.name.endsWith('.json')) loadProjectData(JSON.parse(content));
+                else if (file.name.endsWith('.html') || file.name.endsWith('.htm') || file.name.endsWith('.h5b')) importFromHTML(content);
+                document.getElementById('file-input').value = "";
+            };
+            reader.readAsText(file);
+        }
+
+        function importFromHTML(htmlString) {
+            if (!htmlString.includes('H5-Generator')) {
+                alert("Zpětný import není možný (soubor nebyl vytvořen tímto programem).");
+                return;
+            }
+            const doc = new DOMParser().parseFromString(htmlString, 'text/html');
+            document.getElementById('book-title').value = doc.getElementById('h5-meta-title')?.innerText || "";
+            document.getElementById('book-author').value = doc.getElementById('h5-meta-author')?.innerText || "";
+            
+            document.getElementById('toc-enabled').checked = doc.getElementById('h5-toc-enabled')?.innerText === 'true';
+            document.getElementById('toc-position').value = doc.getElementById('h5-toc-pos')?.innerText || 'start-before';
+            document.getElementById('toc-interactive').value = doc.getElementById('h5-toc-int')?.innerText || 'true';
+            document.getElementById('page-enabled').checked = doc.getElementById('h5-page-enabled')?.innerText === 'true';
+            document.getElementById('page-position').value = doc.getElementById('h5-page-pos')?.innerText || 'bottom-center';
+            document.getElementById('page-pattern').value = doc.getElementById('h5-page-pat')?.innerText || '- {page} -';
+            
+            document.getElementById('intro-title').value = doc.getElementById('h5-intro-title')?.innerText || "";
+            document.getElementById('intro-content').innerHTML = doc.getElementById('h5-intro-content')?.innerHTML || "";
+            document.getElementById('colophon-content').innerHTML = doc.getElementById('h5-colophon')?.innerHTML || "";
+            
+            const coverEl = doc.getElementById('h5-cover-data');
+            if (coverEl) { coverDataUrl = coverEl.innerText; coverMime = coverEl.getAttribute('data-mime') || 'image/jpeg'; } else { coverDataUrl = null; coverMime = null; }
+            updateCoverPreview();
+
+            document.getElementById('chapters-container').innerHTML = "";
+            const chaps = doc.querySelectorAll('.h5-chapter');
+            if(chaps.length > 0) {
+                chaps.forEach(chap => {
+                    addChapter({
+                        include: chap.getAttribute('data-include') !== 'false',
+                        title: chap.querySelector('.h5-chap-title')?.innerText || "",
+                        hasAuthor: chap.getAttribute('data-has-author') === 'true',
+                        author: chap.querySelector('.h5-chap-author')?.innerText || "",
+                        content: chap.querySelector('.h5-chap-content')?.innerHTML || "",
+                        notes: chap.querySelector('.h5-chap-notes')?.innerHTML || ""
+                    });
+                });
+            } else addChapter();
+            alert("Úspěšně importováno ze záložního souboru!");
+        }
+
+        // --- EXPORT LOGIKA (HTML, H5B, DOCX, TXT, EPUB, PDF) ---
+        function getTOC_HTML(data, activeChapters) {
+            if (!data.tocEnabled) return "";
+            let tocHtml = `<div class="h5-inline-toc"><h2>Obsah</h2><ul>`;
+            activeChapters.forEach((c, i) => {
+                let chapTitle = escapeHtml(c.title);
+                if (data.tocInteractive === 'true') {
+                    tocHtml += `<li><a href="#chap-${i}">${chapTitle}</a></li>`;
+                } else {
+                    tocHtml += `<li>${chapTitle}</li>`;
+                }
+            });
+            tocHtml += `</ul></div>`;
+            return tocHtml;
+        }
+
+        function getPageCSS(data) {
+            if (!data.pageEnabled) return "";
+            let parts = (data.pagePattern || "- {page} -").split('{page}');
+            let cssContent = '"' + (parts[0] || '') + '" counter(page) "' + (parts[1] || '') + '"';
+            let pos = data.pagePosition || 'bottom-center';
+            return `\n@page { @${pos} { content: ${cssContent}; } }\n`;
+        }
+
+        function exportHTML(asH5B = false) {
+            const data = getProjectData();
+            const activeChapters = data.chapters.filter(c => c.include !== false);
+            const pb = '<div style="page-break-after:always; clear:both;"></div>'; // Fyzický HTML zlom
+            
+            let html = `<!DOCTYPE html><html><head><meta charset="utf-8">${H5_IDENTIFIER}<title>${escapeHtml(data.title)}</title><style>.hidden-chapter { display:none; } body { font-family: sans-serif; max-width: 800px; margin: 2rem auto; line-height: 1.6;} ${getPageCSS(data)}</style></head><body>`;
+            
+            // Skrytá metadata pro obnovu
+            html += `<div id="h5-meta-title" style="display:none;">${escapeHtml(data.title)}</div>`;
+            html += `<div id="h5-meta-author" style="display:none;">${escapeHtml(data.author)}</div>`;
+            html += `<div id="h5-toc-enabled" style="display:none;">${data.tocEnabled}</div>`;
+            html += `<div id="h5-toc-pos" style="display:none;">${data.tocPosition}</div>`;
+            html += `<div id="h5-toc-int" style="display:none;">${data.tocInteractive}</div>`;
+            html += `<div id="h5-page-enabled" style="display:none;">${data.pageEnabled}</div>`;
+            html += `<div id="h5-page-pos" style="display:none;">${data.pagePosition}</div>`;
+            html += `<div id="h5-page-pat" style="display:none;">${escapeHtml(data.pagePattern)}</div>`;
+            html += `<div id="h5-intro-title" style="display:none;">${escapeHtml(data.introTitle)}</div>`;
+            html += `<div id="h5-intro-content" style="display:none;">${data.introContent}</div>`;
+            html += `<div id="h5-colophon" style="display:none;">${data.colophonContent}</div>`;
+            
+            if (coverDataUrl) {
+                html += `<div id="h5-cover-data" style="display:none;" data-mime="${coverMime}">${coverDataUrl}</div>`;
+                html += `<div style="text-align: center; margin-bottom: 2rem;"><img src="${coverDataUrl}" alt="Obálka" style="max-width: 100%; height: auto; max-height: 800px;" /></div>` + pb;
+            }
+
+            html += `<h1 style="text-align:center;">${escapeHtml(data.title)}</h1><h2 style="text-align:center; color:#555;">${escapeHtml(data.author)}</h2>` + pb;
+            
+            if (data.tocEnabled && data.tocPosition === 'start-before') html += getTOC_HTML(data, activeChapters) + pb;
+
+            if (data.introContent && data.introContent !== '<p><br></p>') {
+                html += `<h3>${escapeHtml(data.introTitle)}</h3><div>${data.introContent}</div>` + pb;
+            }
+
+            if (data.tocEnabled && data.tocPosition === 'start-after') html += getTOC_HTML(data, activeChapters) + pb;
+
+            html += `<div id="h5-chapters">`;
+            data.chapters.forEach((c, i) => {
+                let chapStyle = c.include === false ? 'class="h5-chapter hidden-chapter"' : 'class="h5-chapter"';
+                let activeId = c.include !== false ? `id="chap-${activeChapters.indexOf(c)}"` : '';
+                html += `<div ${chapStyle} ${activeId} data-has-author="${c.hasAuthor}" data-include="${c.include !== false}">`;
+                html += `<h2 class="h5-chap-title">${escapeHtml(c.title)}</h2>`;
+                if (c.hasAuthor) html += `<h4 class="h5-chap-author" style="color:#555;">${escapeHtml(c.author)}</h4>`;
+                html += `<div class="h5-chap-content">${c.content}</div>`;
+                html += `<div class="h5-chap-notes" style="display:none;">${c.notes}</div>`;
+                if (c.notes) html += `<hr/><p><strong>Poznámky:</strong></p><div>${c.notes}</div>`;
+                html += `</div>` + (c.include !== false ? pb : '');
+            });
+            html += `</div>`;
+            
+            if (data.tocEnabled && data.tocPosition === 'end-before') html += getTOC_HTML(data, activeChapters) + pb;
+
+            if (data.colophonContent && data.colophonContent !== '<p><br></p>') {
+                html += `<hr/><h3>Tiráž</h3><div id="h5-colophon-visible">${data.colophonContent}</div>` + pb;
+            }
+            
+            if (data.tocEnabled && data.tocPosition === 'end-after') html += getTOC_HTML(data, activeChapters) + pb;
+
+            html += `</body></html>`;
+            
+            const ext = asH5B ? 'h5b' : 'html';
+            const mimeType = asH5B ? "application/octet-stream" : "text/html;charset=utf-8";
+            
+            saveAs(new Blob([html], { type: mimeType }), `${data.title || 'kniha'}.${ext}`);
+            closeModal('exportModal');
+        }
+
+        function exportDOCX() {
+            const data = getProjectData(); 
+            const activeChapters = data.chapters.filter(c => c.include !== false);
+            let html = `<html><head><meta charset="utf-8"><style>${getPageCSS(data)}</style></head><body>`;
+            
+            // Fyzický zlom pro DOCX formát
+            const docxBreak = '<br style="page-break-after: always; clear: both;"/>';
+            
+            if(coverDataUrl) {
+                html += `<div style="text-align:center;"><img src="${coverDataUrl}" style="max-width:500px;"/></div>${docxBreak}`;
+            }
+            
+            html += `<h1 style="text-align:center;">${escapeHtml(data.title)}</h1><h2 style="text-align:center;">${escapeHtml(data.author)}</h2>${docxBreak}`;
+            
+            if (data.tocEnabled && data.tocPosition === 'start-before') html += getTOC_HTML(data, activeChapters) + docxBreak;
+            
+            if(data.introContent && data.introContent !== '<p><br></p>') {
+                html += `<h3>${escapeHtml(data.introTitle)}</h3><div>${data.introContent}</div>${docxBreak}`;
+            }
+            
+            if (data.tocEnabled && data.tocPosition === 'start-after') html += getTOC_HTML(data, activeChapters) + docxBreak;
+
+            activeChapters.forEach((c, i) => {
+                html += `<div id="chap-${i}"><h2>${escapeHtml(c.title)}</h2>`;
+                if(c.hasAuthor) html += `<h4>Autor: ${escapeHtml(c.author)}</h4>`;
+                html += `<div>${c.content}</div>`;
+                if(c.notes && c.notes !== '<p><br></p>') html += `<hr/><p>Poznámky:</p><div>${c.notes}</div>`;
+                html += `</div>${docxBreak}`;
+            });
+            
+            if (data.tocEnabled && data.tocPosition === 'end-before') html += getTOC_HTML(data, activeChapters) + docxBreak;
+
+            if(data.colophonContent && data.colophonContent !== '<p><br></p>') {
+                html += `<hr/><h3>Tiráž</h3><div>${data.colophonContent}</div>${docxBreak}`;
+            }
+            
+            if (data.tocEnabled && data.tocPosition === 'end-after') html += getTOC_HTML(data, activeChapters) + docxBreak;
+
+            html += `</body></html>`;
+            saveAs(new Blob(['\ufeff', html], { type: 'application/msword' }), `${(data.title || 'kniha').replace(/[^a-z0-9]/gi, '_')}.doc`);
+            closeModal('exportModal');
+        }
+
+        function exportTXT() {
+            const data = getProjectData(); const activeChapters = data.chapters.filter(c => c.include !== false);
+            let txt = `${data.title}\nAutor: ${data.author}\n\n`;
+            
+            let tocTxt = "=== Obsah ===\n";
+            activeChapters.forEach((c, i) => { tocTxt += `${i+1}. ${c.title}\n`; });
+            tocTxt += "\n";
+            
+            if (data.tocEnabled && data.tocPosition === 'start-before') txt += tocTxt;
+            
+            if(data.introContent && data.introContent !== '<p><br></p>') {
+                txt += `--- ${data.introTitle} ---\n${data.introContent.replace(/<[^>]+>/g, '')}\n\n`;
+            }
+
+            if (data.tocEnabled && data.tocPosition === 'start-after') txt += tocTxt;
+
+            activeChapters.forEach((c, i) => {
+                txt += `\n=== ${c.title} ===\n`; if(c.hasAuthor) txt += `Autor: ${c.author}\n`;
+                txt += `${c.content.replace(/<p>/g, '\n').replace(/<[^>]+>/g, '')}\n`;
+                if(c.notes && c.notes !== '<p><br></p>') txt += `\nPoznámky:\n${c.notes.replace(/<p>/g, '\n').replace(/<[^>]+>/g, '')}\n`;
+            });
+            
+            if (data.tocEnabled && data.tocPosition === 'end-before') txt += "\n" + tocTxt;
+
+            if(data.colophonContent && data.colophonContent !== '<p><br></p>') {
+                txt += `\n--- Tiráž ---\n${data.colophonContent.replace(/<p>/g, '\n').replace(/<[^>]+>/g, '')}`;
+            }
+
+            if (data.tocEnabled && data.tocPosition === 'end-after') txt += "\n" + tocTxt;
+
+            saveAs(new Blob([txt], { type: 'text/plain;charset=utf-8' }), `${(data.title || 'kniha').replace(/[^a-z0-9]/gi, '_')}.txt`);
+            closeModal('exportModal');
+        }
+
+        async function exportPDF() {
+            const data = getProjectData();
+            const activeChapters = data.chapters.filter(c => c.include !== false);
+            
+            const btn = document.querySelector('button[onclick="exportPDF()"]');
+            const originalText = btn.innerHTML;
+            btn.innerHTML = "⏳ Generuji PDF...";
+            btn.disabled = true;
+
+            const pb = '<div class="html2pdf__page-break"></div>'; // Spolehlivý rozdělovač pro html2pdf
+
+            let htmlStr = `<div style="font-family: ${data.style === 'modern' ? 'Helvetica, Arial, sans-serif' : 'Georgia, serif'}; font-size: 12pt; line-height: 1.6; color: #000; background: #fff; text-align: justify; padding: 10px;">`;
+
+            // 1. Obálka
+            if (coverDataUrl) {
+                htmlStr += `<div style="text-align: center; padding-top: 20px;"><img src="${coverDataUrl}" style="max-width: 100%; max-height: 900px;" /></div>` + pb;
+            }
+
+            // 2. Titulní strana
+            htmlStr += `<div style="text-align: center; padding-top: 250px;"><h1 style="font-size: 3em; margin-bottom: 0.5em; color: #000;">${escapeHtml(data.title)}</h1><h2 style="font-size: 1.5em; color: #555;">${escapeHtml(data.author)}</h2></div>` + pb;
+
+            const getPdfToc = () => {
+                let toc = `<div style="padding-top: 40px;"><h2 style="text-align:center; color:#000; margin-bottom:2rem;">Obsah</h2><ul style="list-style:none; padding:0; margin: 0 10%;">`;
+                activeChapters.forEach((c, i) => { toc += `<li style="font-size: 1.2em; margin-bottom: 0.8em; border-bottom: 1px dotted #ccc; padding-bottom: 0.2em; color: #000;">${i+1}. ${escapeHtml(c.title)}</li>`; });
+                return toc + `</ul></div>` + pb;
+            };
+
+            // 3. Obsah (Před úvodem)
+            if (data.tocEnabled && data.tocPosition === 'start-before') htmlStr += getPdfToc();
+
+            // 4. Úvod
+            if (data.introContent && data.introContent !== '<p><br></p>') {
+                htmlStr += `<div style="padding-top: 40px;"><h2 style="text-align:center; color:#000; margin-bottom:2rem;">${escapeHtml(data.introTitle || 'Úvod')}</h2><div style="color:#000;">${data.introContent}</div></div>` + pb;
+            }
+
+            // Obsah (Za úvodem)
+            if (data.tocEnabled && data.tocPosition === 'start-after') htmlStr += getPdfToc();
+
+            // 5. Kapitoly
+            activeChapters.forEach(c => {
+                htmlStr += `<div style="padding-top: 40px;"><h2 style="text-align: center; margin-bottom: 1rem; color:#000;">${escapeHtml(c.title)}</h2>`;
+                if (c.hasAuthor && c.author) htmlStr += `<h4 style="text-align: center; color: #555; margin-bottom: 2rem;">${escapeHtml(c.author)}</h4>`;
+                htmlStr += `<div style="color:#000;">${c.content}</div>`;
+                if (c.notes && c.notes !== '<p><br></p>') {
+                    htmlStr += `<hr style="margin-top: 3rem; border: 0; border-top: 1px solid #ccc;"/><p><strong>Poznámky:</strong></p><div style="font-size: 0.9em; color:#000;">${c.notes}</div>`;
+                }
+                htmlStr += `</div>` + pb;
+            });
+
+            // Obsah (Před tiráží)
+            if (data.tocEnabled && data.tocPosition === 'end-before') htmlStr += getPdfToc();
+
+            // 6. Tiráž
+            if (data.colophonContent && data.colophonContent !== '<p><br></p>') {
+                htmlStr += `<div style="padding-top: 40px;"><h3 style="text-align:center; margin-bottom: 2rem; color:#000;">Tiráž</h3><div style="color:#000;">${data.colophonContent}</div></div>` + pb;
+            }
+
+            // Obsah (Za tiráží)
+            if (data.tocEnabled && data.tocPosition === 'end-after') htmlStr += getPdfToc();
+
+            htmlStr += `</div>`;
+
+            const opt = {
+                margin:       [0.5, 0.5, 0.5, 0.5], 
+                filename:     `${(data.title || 'kniha').replace(/[^a-z0-9]/gi, '_')}.pdf`,
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { scale: 2, useCORS: true, logging: false },
+                jsPDF:        { unit: 'in', format: 'a4', orientation: 'portrait' },
+                pagebreak:    { mode: ['css', 'legacy'] }
+            };
+
+            // Nejbezpečnější injektáž skrze iframe v knihovně pro 100% zachycení obsahu a zlomů stránek
+            html2pdf().from(htmlStr).set(opt).toPdf().get('pdf').then(function(pdf) {
+                // Přimalování čísel stránek
+                if (data.pageEnabled) {
+                    var totalPages = pdf.internal.getNumberOfPages();
+                    pdf.setFontSize(10);
+                    pdf.setTextColor(100);
+                    for (let i = 1; i <= totalPages; i++) {
+                        pdf.setPage(i);
+                        let pageText = (data.pagePattern || "- {page} -").replace('{page}', i);
+                        let posX = 4.13; // Střed A4 v palcích
+                        let posY = 11.3;
+                        let align = 'center';
+
+                        if (data.pagePosition === 'bottom-right') { posX = 7.7; align = 'right'; }
+                        if (data.pagePosition === 'top-center') { posY = 0.4; }
+                        if (data.pagePosition === 'top-right') { posX = 7.7; posY = 0.4; align = 'right'; }
+
+                        pdf.text(pageText, posX, posY, { align: align });
+                    }
+                }
+            }).save().then(() => {
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+                closeModal('exportModal');
+            }).catch(err => {
+                console.error(err);
+                alert("Chyba PDF: " + err.message);
+                btn.innerHTML = originalText;
+                btn.disabled = false;
+            });
+        }
+
+        async function generateEPUB() {
+            const data = getProjectData();
+            const activeChapters = data.chapters.filter(c => c.include !== false);
+            if (activeChapters.length === 0) { alert("Přidej alespoň jednu povídku k exportu!"); return; }
+            const pubId = `urn:uuid:${crypto.randomUUID ? crypto.randomUUID() : '12345-67890'}`;
+
+            const zip = new JSZip();
+            zip.file("mimetype", "application/epub+zip");
+            zip.folder("META-INF").file("container.xml", `<?xml version="1.0" encoding="UTF-8"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`);
+
+            const oebps = zip.folder("OEBPS");
+            
+            // CSS Styl včetne stránkování
+            let css = `body { margin: 5%; line-height: 1.6; } h1, h2, h3 { text-align: center; margin-bottom: 1em; } img { max-width: 100%; height: auto; display: block; margin: 1em auto; }`;
+            if (data.style === 'classic') css += ` body { font-family: 'Georgia', serif; text-align: justify; } p { text-indent: 1.5em; margin: 0; }`;
+            else if (data.style === 'modern') css += ` body { font-family: 'Helvetica', sans-serif; text-align: left; } p { margin-bottom: 1em; }`;
+            css += getPageCSS(data); // Injektáž stránkování
+            oebps.file("style.css", css);
+
+            let manifestItems = [`<item id="css" href="style.css" media-type="text/css"/>`];
+            let spineItems = []; let navList = []; let navMapNcx = []; let playOrder = 1;
+
+            // Obálka
+            let coverHtml = ""; let metaCoverOpf = "";
+            if (coverDataUrl && coverMime) {
+                const base64Data = coverDataUrl.split(',')[1];
+                const ext = (coverMime === 'image/png') ? 'png' : 'jpg';
+                oebps.folder("images").file(`cover.${ext}`, base64Data, {base64: true});
+                manifestItems.push(`<item id="cover-image" href="images/cover.${ext}" media-type="${coverMime}" properties="cover-image"/>`);
+                metaCoverOpf = `<meta name="cover" content="cover-image"/>`;
+                coverHtml = `<div style="text-align:center; margin-bottom: 2em;"><img src="images/cover.${ext}" alt="Obálka" style="max-width: 100%; height: auto; max-height: 100%;"/></div>`;
+            }
+
+            // Titulní strana
+            oebps.file("title.xhtml", `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>${escapeHtml(data.title)}</title><link rel="stylesheet" href="style.css"/></head><body>${coverHtml}<h1>${escapeHtml(data.title)}</h1><h2>${escapeHtml(data.author)}</h2></body></html>`);
+            manifestItems.push(`<item id="title-page" href="title.xhtml" media-type="application/xhtml+xml"/>`);
+            spineItems.push(`<itemref idref="title-page"/>`);
+            navMapNcx.push(`<navPoint id="navPoint-${playOrder}" playOrder="${playOrder++}"><navLabel><text>Titulní strana</text></navLabel><content src="title.xhtml"/></navPoint>`);
+
+            function addPage(id, fileName, pageTitle, contentHtml) {
+                if(!contentHtml) return;
+                const doc = new DOMParser().parseFromString(`<div>${contentHtml}</div>`, 'text/html');
+                let xhtml = new XMLSerializer().serializeToString(doc.body).replace(/^<body[^>]*>/i, '').replace(/<\/body>$/i, '').replace(/&nbsp;/g, '&#160;');
+                oebps.file(fileName, `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>${escapeHtml(pageTitle)}</title><link rel="stylesheet" href="style.css"/></head><body>${xhtml}</body></html>`);
+                manifestItems.push(`<item id="${id}" href="${fileName}" media-type="application/xhtml+xml"/>`);
+                spineItems.push(`<itemref idref="${id}"/>`);
+                navList.push(`<li><a href="${fileName}">${escapeHtml(pageTitle)}</a></li>`);
+                navMapNcx.push(`<navPoint id="navPoint-${playOrder}" playOrder="${playOrder++}"><navLabel><text>${escapeHtml(pageTitle)}</text></navLabel><content src="${fileName}"/></navPoint>`);
+            }
+
+            // Přidání in-line obsahu (TOC)
+            let inlineTocHtml = "";
+            if (data.tocEnabled) {
+                inlineTocHtml = `<h2>Obsah</h2><ul>`;
+                activeChapters.forEach((c, i) => {
+                    let chapTitle = escapeHtml(c.title);
+                    if (data.tocInteractive === 'true') {
+                        inlineTocHtml += `<li><a href="chap${i}.xhtml">${chapTitle}</a></li>`;
+                    } else {
+                        inlineTocHtml += `<li>${chapTitle}</li>`;
+                    }
+                });
+                inlineTocHtml += `</ul>`;
+            }
+
+            if (data.tocEnabled && data.tocPosition === 'start-before') {
+                addPage('inline-toc', 'inline-toc.xhtml', 'Obsah', inlineTocHtml);
+            }
+
+            if(data.introContent.trim() && data.introContent !== '<p><br></p>') addPage('intro', 'intro.xhtml', data.introTitle || 'Úvod', `<h2>${escapeHtml(data.introTitle || 'Úvod')}</h2>${data.introContent}`);
+
+            if (data.tocEnabled && data.tocPosition === 'start-after') {
+                addPage('inline-toc', 'inline-toc.xhtml', 'Obsah', inlineTocHtml);
+            }
+
+            activeChapters.forEach((c, i) => {
+                let finalHtml = `<h2>${escapeHtml(c.title)}</h2>`;
+                if (c.hasAuthor) finalHtml += `<h4 style="text-align: center; color: #555;">${escapeHtml(c.author)}</h4>`;
+                finalHtml += c.content;
+                if(c.notes.trim() && c.notes !== '<p><br></p>') finalHtml += `<hr/><h3>Poznámky:</h3>${c.notes}`;
+                addPage(`chap${i}`, `chap${i}.xhtml`, c.title, finalHtml);
+            });
+
+            if (data.tocEnabled && data.tocPosition === 'end-before') {
+                addPage('inline-toc', 'inline-toc.xhtml', 'Obsah', inlineTocHtml);
+            }
+
+            if(data.colophonContent.trim() && data.colophonContent !== '<p><br></p>') addPage('colophon', 'colophon.xhtml', 'Tiráž', data.colophonContent);
+
+            if (data.tocEnabled && data.tocPosition === 'end-after') {
+                addPage('inline-toc', 'inline-toc.xhtml', 'Obsah', inlineTocHtml);
+            }
+
+            manifestItems.push(`<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`);
+            oebps.file("nav.xhtml", `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Obsah</title></head><body><nav epub:type="toc" id="toc"><h1>Obsah</h1><ol>${navList.join('')}</ol></nav></body></html>`);
+            manifestItems.push(`<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>`);
+            oebps.file("toc.ncx", `<?xml version="1.0" encoding="UTF-8"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head><meta name="dtb:uid" content="${pubId}"/></head><docTitle><text>${escapeHtml(data.title)}</text></docTitle><navMap>${navMapNcx.join('')}</navMap></ncx>`);
+
+            const dateStr = new Date().toISOString().split('.')[0] + "Z";
+            oebps.file("content.opf", `<?xml version="1.0" encoding="utf-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/"><dc:title>${escapeHtml(data.title)}</dc:title><dc:creator>${escapeHtml(data.author)}</dc:creator><dc:language>${escapeHtml(data.lang)}</dc:language><dc:identifier id="pub-id">${pubId}</dc:identifier><meta property="dcterms:modified">${dateStr}</meta><meta name="H5-Generator" content="v2.5"/>${metaCoverOpf}</metadata><manifest>${manifestItems.join('\n')}</manifest><spine toc="ncx">${spineItems.join('\n')}</spine></package>`);
+
+            zip.generateAsync({ type: "blob", mimeType: "application/epub+zip" }).then(content => {
+                saveAs(content, `${(data.title || 'kniha').replace(/[^a-z0-9]/gi, '_').toLowerCase()}.epub`);
+                closeModal('exportModal');
+            });
+        }
+
+        window.onload = () => {
+            applyLanguage();
+            const savedTheme = localStorage.getItem('epub_theme') || 'light'; document.documentElement.setAttribute('data-theme', savedTheme);
+            createToolbar('toolbar-intro', 'intro-content'); createToolbar('toolbar-colophon', 'colophon-content');
+            const savedData = localStorage.getItem('epub_autosave');
+            if (savedData) {
+                if (confirm(t('msg_restore'))) loadProjectData(JSON.parse(savedData));
+                else { localStorage.removeItem('epub_autosave'); addChapter(); }
+            } else addChapter(); 
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Japonská Klávesnice & Konvertor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- WanaKana for advanced Romaji <-> Kana conversion -->
+    <script src="https://unpkg.com/wanakana"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #0f172a;
+        }
+        .jp-text {
+            font-family: 'Noto Sans JP', sans-serif;
+        }
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+        .keyboard-btn {
+            transition: all 0.15s ease;
+        }
+        .keyboard-btn:active {
+            transform: scale(0.95);
+        }
+        /* Layout modifications */
+        .layout-reverse {
+            flex-direction: column-reverse;
+        }
+        @media (min-width: 1024px) {
+            .layout-reverse {
+                flex-direction: row-reverse;
+            }
+            .layout-top-bottom {
+                flex-direction: column;
+            }
+            .layout-bottom-top {
+                flex-direction: column-reverse;
+            }
+        }
+        
+        /* Kanji Suggestions Popup */
+        #kanji-suggestions {
+            display: none;
+            position: absolute;
+            background: white;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            border-radius: 0.5rem;
+            z-index: 50;
+            max-height: 200px;
+            overflow-y: auto;
+            min-width: 150px;
+        }
+        .kanji-option {
+            padding: 8px 12px;
+            cursor: pointer;
+            font-family: 'Noto Sans JP', sans-serif;
+            font-size: 1.25rem;
+            border-bottom: 1px solid #f1f5f9;
+        }
+        .kanji-option:hover, .kanji-option.selected {
+            background-color: #e0e7ff;
+        }
+        .kanji-option:last-child {
+            border-bottom: none;
+        }
+        
+        .textarea-container {
+            position: relative;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <header class="bg-white border-b border-gray-200 shadow-sm sticky top-0 z-10">
+        <div class="max-w-7xl mx-auto px-4 py-2 sm:px-6 lg:px-8 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+            <div class="flex items-center gap-3">
+                <div id="logo-char" class="w-8 h-8 bg-indigo-600 text-white rounded-lg flex items-center justify-center font-bold jp-text text-xl shadow-md cursor-pointer" title="Přepnout zobrazení Klávesnice / Text">あ</div>
+                <h1 class="text-xl font-bold text-gray-900 hidden sm:block">Japonská Klávesnice</h1>
+            </div>
+            
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Script Toggles -->
+                <div class="flex items-center bg-gray-100 p-1 rounded-lg">
+                    <button id="scriptHiragana" class="px-3 py-1 text-sm font-medium rounded-md shadow-sm bg-white text-indigo-700 transition-colors" onclick="setScript('hiragana')">Hiragana</button>
+                    <button id="scriptKatakana" class="px-3 py-1 text-sm font-medium rounded-md text-gray-500 hover:text-gray-700 transition-colors" onclick="setScript('katakana')">Katakana</button>
+                    <button id="scriptLatin" class="px-3 py-1 text-sm font-medium rounded-md text-gray-500 hover:text-gray-700 transition-colors" onclick="setScript('latin')" title="Vypnout japonské znaky">Latinka (Off)</button>
+                </div>
+
+                <!-- Transcription Toggles -->
+                <div class="flex items-center bg-gray-100 p-1 rounded-lg">
+                    <button id="modeCzech" class="px-3 py-1 text-sm font-medium rounded-md shadow-sm bg-white text-indigo-700 transition-colors" onclick="setMode('czech')">CS (ša, dža)</button>
+                    <button id="modeHepburn" class="px-3 py-1 text-sm font-medium rounded-md text-gray-500 hover:text-gray-700 transition-colors" onclick="setMode('hepburn')">EN (sha, ja)</button>
+                </div>
+                
+                <!-- Layout Toggles -->
+                <div class="flex items-center gap-1">
+                    <button onclick="toggleLayoutDirection()" class="p-2 text-gray-500 hover:bg-gray-100 rounded-md" title="Prohodit pozici textu a klávesnice">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path></svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main id="main-container" class="flex-1 max-w-7xl mx-auto w-full px-2 sm:px-4 py-4 sm:py-6 flex flex-col lg:flex-row gap-3 sm:gap-6">
+        
+        <!-- Left: Text Editor -->
+        <div id="editor-panel" class="flex-1 flex flex-col gap-3 transition-all duration-300">
+            <div class="flex flex-wrap justify-between items-end gap-2">
+                <label for="output" class="block text-sm font-medium text-gray-700">Textový editor</label>
+                
+                <div class="flex flex-wrap gap-2">
+                    <!-- Advanced Actions -->
+                    <button onclick="toggleKanaRomaji()" class="text-xs px-2 py-1.5 bg-yellow-50 text-yellow-700 hover:bg-yellow-100 rounded border border-yellow-200 transition-colors" title="Převést text v okně: Japonsky <-> Latinsky">
+                        A/あ Záměna
+                    </button>
+                    <button onclick="copyAsLatin()" class="text-xs px-2 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded border border-blue-200 transition-colors font-medium">
+                        Kopírovat LAT
+                    </button>
+                    <button onclick="copyText()" class="text-xs px-2 py-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded border border-indigo-200 transition-colors">
+                        Kopírovat (Originál)
+                    </button>
+                    <button onclick="clearText()" class="text-xs px-2 py-1.5 bg-red-50 text-red-700 hover:bg-red-100 rounded border border-red-200 transition-colors">
+                        Vymazat
+                    </button>
+                </div>
+            </div>
+            
+            <div class="textarea-container flex-1 min-h-[200px] lg:min-h-full flex flex-col">
+                <textarea id="output" class="w-full flex-1 p-4 border border-gray-300 rounded-xl shadow-inner focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-none text-2xl jp-text leading-relaxed" placeholder="Pište na klávesnici (např. 'watashi'). Pro Kanji stiskněte Mezerník po napsání slova. Vložení (Ctrl+V) latinky se automaticky převede."></textarea>
+                
+                <!-- Kanji Suggestions Box -->
+                <div id="kanji-suggestions"></div>
+            </div>
+            
+            <div class="text-xs text-gray-500 mt-1 flex justify-between">
+                <span><strong>Tip:</strong> Mezerník = Kanji návrhy. Vložený text se převede do aktuálního písma.</span>
+                <span id="status-indicator" class="text-indigo-600 font-medium">Hiragana / CS</span>
+            </div>
+        </div>
+
+        <!-- Right: Virtual Keyboard -->
+        <div id="keyboard-panel" class="lg:w-[60%] flex flex-col gap-2 transition-all duration-300">
+            
+            <!-- Unified Main Section: Gojuon & Dakuten -->
+            <div class="w-full bg-white p-2 sm:p-3 rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
+                <div id="keyboard-unified" class="flex flex-col gap-0.5 sm:gap-1 min-w-max mx-auto"></div>
+            </div>
+
+            <!-- Punctuation Section -->
+            <div class="w-full bg-white p-2 sm:p-3 rounded-xl shadow-sm border border-gray-200 overflow-x-auto flex justify-center">
+                <div id="keyboard-punct" class="flex gap-0.5 sm:gap-1 min-w-max"></div>
+            </div>
+            
+            <!-- Bottom Section: Yoon (Full Width) -->
+            <div class="w-full bg-white p-2 sm:p-3 rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
+                <h3 id="title-yoon" class="text-xs font-semibold text-gray-500 mb-2 border-b pb-1 text-center uppercase tracking-wider">Složené (Yōon)</h3>
+                <div id="keyboard-yoon" class="flex flex-col gap-0.5 sm:gap-1 min-w-max mx-auto"></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed bottom-5 right-5 bg-gray-900 text-white px-4 py-2 rounded shadow-lg transform transition-transform duration-300 translate-y-20 opacity-0 z-50">
+        Akce provedena!
+    </div>
+
+    <script>
+        // State
+        let currentMode = 'czech'; // 'czech' | 'hepburn'
+        let currentScript = 'hiragana'; // 'hiragana' | 'katakana' | 'latin'
+        let isLayoutReversed = false;
+        let isSidebarHidden = false;
+
+        // Kanji State
+        let kanjiSuggestions = [];
+        let currentWordStart = 0;
+        let currentWordEnd = 0;
+        let selectedKanjiIndex = 0;
+        let isKanjiMenuOpen = false;
+
+        // Shared Mapping Definitions (Hiragana)
+        const baseHira = {
+            'a': 'あ', 'i': 'い', 'u': 'う', 'e': 'え', 'o': 'お',
+            'ka': 'か', 'ki': 'き', 'ku': 'く', 'ke': 'け', 'ko': 'こ',
+            'sa': 'さ', 'su': 'す', 'se': 'せ', 'so': 'そ',
+            'ta': 'た', 'te': 'て', 'to': 'と',
+            'na': 'な', 'ni': 'に', 'nu': 'ぬ', 'ne': 'ね', 'no': 'の',
+            'ha': 'は', 'hi': 'ひ', 'fu': 'ふ', 'he': 'へ', 'ho': 'ほ',
+            'ma': 'ま', 'mi': 'み', 'mu': 'む', 'me': 'め', 'mo': 'も',
+            'ra': 'ら', 'ri': 'り', 'ru': 'る', 're': 'れ', 'ro': 'ろ',
+            'wa': 'わ', 'wi': 'ゐ', 'we': 'ゑ', 'wo': 'を', 'nn': 'ん', 'n ': 'ん',
+            'ga': 'が', 'gi': 'ぎ', 'gu': 'ぐ', 'ge': 'げ', 'go': 'ご',
+            'za': 'ざ', 'zu': 'ず', 'ze': 'ぜ', 'zo': 'ぞ',
+            'da': 'だ', 'de': 'で', 'do': 'ど', 'di': 'ぢ', 'du': 'づ', 'dji': 'ぢ', 'dzu': 'づ',
+            'ba': 'ば', 'bi': 'び', 'bu': 'ぶ', 'be': 'べ', 'bo': 'ぼ',
+            'pa': 'ぱ', 'pi': 'ぴ', 'pu': 'ぷ', 'pe': 'ぺ', 'po': 'ぽ',
+            '-': 'ー', ',': '、', '.': '。', 'xtu': 'っ',
+            // Extended mappings
+            'xa': 'ぁ', 'xi': 'ぃ', 'xu': 'ぅ', 'xe': 'ぇ', 'xo': 'ぉ',
+            'xya': 'ゃ', 'xyu': 'ゅ', 'xyo': 'ょ', 'vu': 'ゔ', 'v': 'ゔ'
+        };
+
+        const hepburnHira = {
+            ...baseHira,
+            'ya': 'や', 'yu': 'ゆ', 'yo': 'よ',
+            'shi': 'し', 'chi': 'ち', 'tsu': 'つ',
+            'sha': 'しゃ', 'shu': 'しゅ', 'sho': 'しょ',
+            'cha': 'ちゃ', 'chu': 'ちゅ', 'cho': 'ちょ',
+            'nya': 'にゃ', 'nyu': 'にゅ', 'nyo': 'にょ',
+            'hya': 'ひゃ', 'hyu': 'ひゅ', 'hyo': 'ひょ',
+            'mya': 'みゃ', 'myu': 'みゅ', 'myo': 'みょ',
+            'rya': 'りゃ', 'ryu': 'りゅ', 'ryo': 'りょ',
+            'gya': 'ぎゃ', 'gyu': 'ぎゅ', 'gyo': 'ぎょ',
+            'ja': 'じゃ', 'ji': 'じ', 'ju': 'じゅ', 'jo': 'じょ',
+            'bya': 'びゃ', 'byu': 'びゅ', 'byo': 'びょ',
+            'pya': 'ぴゃ', 'pyu': 'ぴゅ', 'pyo': 'ぴょ'
+        };
+
+        const czechHira = {
+            ...baseHira,
+            'ja': 'や', 'ju': 'ゆ', 'jo': 'よ',
+            'ši': 'し', 'či': 'ち', 'cu': 'つ',
+            'ša': 'しゃ', 'šu': 'しゅ', 'šo': 'しょ',
+            'ča': 'ちゃ', 'ču': 'ちゅ', 'čo': 'ちょ',
+            'ňa': 'にゃ', 'ňu': 'にゅ', 'ňo': 'にょ', 'ňi': 'に',
+            'hja': 'ひゃ', 'hju': 'ひゅ', 'hjo': 'ひょ',
+            'mja': 'みゃ', 'mju': 'みゅ', 'mjo': 'みょ',
+            'rja': 'りゃ', 'rju': 'りゅ', 'rjo': 'りょ',
+            'gja': 'ぎゃ', 'gju': 'ぎゅ', 'gjo': 'ぎょ',
+            'dža': 'じゃ', 'dži': 'じ', 'džu': 'じゅ', 'džo': 'じょ',
+            'bja': 'びゃ', 'bju': 'びゅ', 'bjo': 'びょ',
+            'pja': 'ぴゃ', 'pju': 'ぴゅ', 'pjo': 'ぴょ',
+            'kja': 'きゃ', 'kju': 'きゅ', 'kjo': 'きょ',
+            // Fallbacks for standard typing even in Czech mode so regular keyboards work easily
+            'shi': 'し', 'chi': 'ち', 'tsu': 'つ', 'sha': 'しゃ', 'ya': 'や', 'yu': 'ゆ', 'yo': 'よ', 'nya': 'にゃ', 'nyu': 'にゅ', 'nyo': 'にょ'
+        };
+
+        // Shared Mapping Definitions (Katakana)
+        // Function to convert Hiragana dict to Katakana dict
+        function convertDictToKatakana(dict) {
+            const hiraToKata = char => String.fromCharCode(char.charCodeAt(0) + 0x60);
+            let kataDict = {};
+            for (let key in dict) {
+                let val = dict[key];
+                if (val.length === 1 && val >= 'ぁ' && val <= 'ゖ') {
+                    kataDict[key] = hiraToKata(val);
+                } else if (val.length === 2) {
+                     kataDict[key] = hiraToKata(val[0]) + hiraToKata(val[1]);
+                } else {
+                    kataDict[key] = val; // punctuation
+                }
+            }
+            kataDict['xtu'] = 'ッ'; // small tsu override
+            return kataDict;
+        }
+
+        const hepburnKata = convertDictToKatakana(hepburnHira);
+        const czechKata = convertDictToKatakana(czechHira);
+
+        let currentActiveMap = {};
+        let sortedKeys = [];
+
+        // --- EXACT LAYOUT based on requested image ---
+        const layoutUnified = [
+            // Row 1 (a)
+            [{r:'a'}, {r:'xa', l:'a'}, {r:'ka'}, {r:'sa'}, {r:'ta'}, {r:'na'}, 'gap',
+             {r:'ha'}, {r:'ma'}, {r:'ya', cz:'ja'}, {r:'xya', l:'ya', cz:'ja'}, {r:'ra'}, 'gap',
+             {r:'wa'}, {r:'ga'}, {r:'za'}, {r:'da'}, {r:'ba'}, {r:'pa'}],
+            // Row 2 (i)
+            [{r:'i'}, {r:'xi', l:'i'}, {r:'ki'}, {r:'shi', cz:'ši'}, {r:'chi', cz:'či'}, {r:'ni'}, 'gap',
+             {r:'hi'}, {r:'mi'}, null, null, {r:'ri'}, 'gap',
+             {r:'wi'}, {r:'gi'}, {r:'ji', cz:'dži'}, {r:'dji', cz:'dži'}, {r:'bi'}, {r:'pi'}],
+            // Row 3 (u)
+            [{r:'u'}, {r:'xu', l:'u'}, {r:'ku'}, {r:'su'}, {r:'tsu', cz:'cu'}, {r:'nu'}, 'gap',
+             {r:'fu'}, {r:'mu'}, {r:'yu', cz:'ju'}, {r:'xyu', l:'yu', cz:'ju'}, {r:'ru'}, 'gap',
+             null, {r:'gu'}, {r:'zu'}, {r:'dzu', cz:'dzu'}, {r:'bu'}, {r:'pu'}],
+            // Row 4 (e)
+            [{r:'e'}, {r:'xe', l:'e'}, {r:'ke'}, {r:'se'}, {r:'te'}, {r:'ne'}, 'gap',
+             {r:'he'}, {r:'me'}, null, null, {r:'re'}, 'gap',
+             {r:'we'}, {r:'ge'}, {r:'ze'}, {r:'de'}, {r:'be'}, {r:'pe'}],
+            // Row 5 (o)
+            [{r:'o'}, {r:'xo', l:'o'}, {r:'ko'}, {r:'so'}, {r:'to'}, {r:'no'}, 'gap',
+             {r:'ho'}, {r:'mo'}, {r:'yo', cz:'jo'}, {r:'xyo', l:'yo', cz:'jo'}, {r:'ro'}, 'gap',
+             {r:'wo'}, {r:'go'}, {r:'zo'}, {r:'do'}, {r:'bo'}, {r:'po'}],
+            // Row 6 (special & n)
+            [null, {r:'vu', l:'v'}, null, null, {r:'xtu', l:''}, {r:'nn', l:'n'}, 'gap',
+             null, null, null, null, null, 'gap',
+             null, null, null, null, null, null]
+        ];
+
+        const layoutPunct = [
+            {literal: '゛'}, {literal: '゜'}, {literal: 'ー'}, {literal: 'ゝ', literalKata: 'ヽ'}, {literal: 'ゞ', literalKata: 'ヾ'}, {literal: 'ゟ', literalKata: 'ヿ'}, {literal: '、'}, {literal: '。'}, {literal: '・'}, {literal: '「'}, {literal: '」'}, {literal: '〜'}
+        ];
+
+        const layoutYoon = [
+            [{r:'kya', cz:'kja'}, {r:'sha', cz:'ša'}, {r:'cha', cz:'ča'}, {r:'nya', cz:'ňa'}, {r:'hya', cz:'hja'}, {r:'mya', cz:'mja'}, {r:'rya', cz:'rja'}, {r:'gya', cz:'gja'}, {r:'ja', cz:'dža'}, {r:'bya', cz:'bja'}, {r:'pya', cz:'pja'}],
+            [{r:'kyu', cz:'kju'}, {r:'shu', cz:'šu'}, {r:'chu', cz:'ču'}, {r:'nyu', cz:'ňu'}, {r:'hyu', cz:'hju'}, {r:'myu', cz:'mju'}, {r:'ryu', cz:'rju'}, {r:'gyu', cz:'gju'}, {r:'ju', cz:'džu'}, {r:'byu', cz:'bju'}, {r:'pyu', cz:'pju'}],
+            [{r:'kyo', cz:'kjo'}, {r:'sho', cz:'šo'}, {r:'cho', cz:'čo'}, {r:'nyo', cz:'ňo'}, {r:'hyo', cz:'hjo'}, {r:'myo', cz:'mjo'}, {r:'ryo', cz:'rjo'}, {r:'gyo', cz:'gjo'}, {r:'jo', cz:'džo'}, {r:'byo', cz:'bjo'}, {r:'pyo', cz:'pjo'}]
+        ];
+
+        function getCharFromMap(keyDef) {
+            if (keyDef.literal) {
+                if (currentScript === 'katakana' && keyDef.literalKata) return keyDef.literalKata;
+                return keyDef.literal;
+            }
+
+            let lookupKey = keyDef.k || keyDef.r; 
+            
+            let baseKey = keyDef.k || keyDef.r;
+            if(baseKey.includes('(')) baseKey = baseKey.split('(')[1].replace(')',''); 
+
+            let char = '';
+            if (currentScript === 'hiragana') char = hepburnHira[baseKey] || '';
+            if (currentScript === 'katakana') char = hepburnKata[baseKey] || '';
+            
+            return char;
+        }
+
+        function renderKeyboardGrid(containerId, layoutObj) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = '';
+
+            // LayoutObj can be a 2D array (rows) or a 1D array (single row like punctuation)
+            const is2D = Array.isArray(layoutObj[0]);
+            const rows = is2D ? layoutObj : [layoutObj];
+
+            rows.forEach(row => {
+                const rowDiv = document.createElement('div');
+                rowDiv.className = 'flex gap-0.5 sm:gap-1 justify-center';
+                
+                row.forEach(key => {
+                    if (key === 'gap') {
+                        // Visual Gap
+                        const gap = document.createElement('div');
+                        gap.className = 'w-2 sm:w-4'; 
+                        rowDiv.appendChild(gap);
+                    } else if (key === null) {
+                        // Invisible Spacer (Takes up exact button width)
+                        const spacer = document.createElement('div');
+                        spacer.className = 'flex-1 min-w-[20px] sm:min-w-[28px] md:min-w-[36px] max-w-[50px]';
+                        rowDiv.appendChild(spacer);
+                    } else {
+                        const btn = document.createElement('button');
+                        
+                        // Determine the Romaji Label text
+                        let labelText = '';
+                        if (key.literal) {
+                            labelText = ''; // Punctuation has no romaji label
+                        } else if (key.l !== undefined) {
+                            labelText = key.l; // Explicit override (e.g. 'n' instead of 'nn')
+                        } else if (currentMode === 'czech' && key.cz) {
+                            labelText = key.cz;
+                        } else {
+                            labelText = key.r;
+                        }
+                        
+                        const mainChar = getCharFromMap(key);
+                        
+                        // Smaller, unified responsive design
+                        btn.className = 'keyboard-btn flex-1 min-w-[20px] sm:min-w-[28px] md:min-w-[36px] max-w-[50px] h-9 sm:h-11 md:h-12 bg-gray-50 hover:bg-indigo-50 border border-gray-200 rounded-md sm:rounded-lg flex flex-col items-center justify-center cursor-pointer relative p-0 sm:p-0.5 shadow-sm';
+                        
+                        // Specific visual tweak for punctuation (no label)
+                        if (key.literal) {
+                            btn.innerHTML = `<span class="text-sm sm:text-base md:text-lg jp-text font-medium text-gray-900">${mainChar}</span>`;
+                        } else {
+                            btn.innerHTML = `
+                                <span class="text-[11px] sm:text-base md:text-lg jp-text font-medium text-gray-900 leading-none mt-1 sm:mt-0.5">${mainChar}</span>
+                                <span class="text-[6px] sm:text-[8px] md:text-[10px] text-gray-500 font-medium mt-0.5 mb-0.5 sm:mb-1">${labelText}</span>
+                            `;
+                        }
+                        
+                        btn.onclick = () => insertChar(mainChar);
+                        btn.type = "button";
+                        rowDiv.appendChild(btn);
+                    }
+                });
+                container.appendChild(rowDiv);
+            });
+        }
+
+        function updateUIState() {
+            // Update Toggles
+            const setBtnStyle = (id, active) => {
+                const btn = document.getElementById(id);
+                if (active) {
+                    btn.className = "px-3 py-1 text-sm font-medium rounded-md shadow-sm bg-white text-indigo-700 transition-colors";
+                } else {
+                    btn.className = "px-3 py-1 text-sm font-medium rounded-md text-gray-500 hover:text-gray-700 transition-colors bg-transparent shadow-none";
+                }
+            };
+
+            setBtnStyle('modeCzech', currentMode === 'czech');
+            setBtnStyle('modeHepburn', currentMode === 'hepburn');
+            
+            setBtnStyle('scriptHiragana', currentScript === 'hiragana');
+            setBtnStyle('scriptKatakana', currentScript === 'katakana');
+            setBtnStyle('scriptLatin', currentScript === 'latin');
+
+            // Set Active Map
+            if (currentScript === 'hiragana') {
+                currentActiveMap = currentMode === 'czech' ? czechHira : hepburnHira;
+                document.getElementById('keyboard-panel').style.opacity = '1';
+                document.getElementById('keyboard-panel').style.pointerEvents = 'auto';
+            } else if (currentScript === 'katakana') {
+                currentActiveMap = currentMode === 'czech' ? czechKata : hepburnKata;
+                document.getElementById('keyboard-panel').style.opacity = '1';
+                document.getElementById('keyboard-panel').style.pointerEvents = 'auto';
+            } else {
+                currentActiveMap = {}; // Latin mode
+                // Dim keyboard
+                document.getElementById('keyboard-panel').style.opacity = '0.4';
+                document.getElementById('keyboard-panel').style.pointerEvents = 'none';
+            }
+
+            sortedKeys = Object.keys(currentActiveMap).sort((a, b) => b.length - a.length);
+
+            // Update Keyboard Keys (if not latin)
+            if (currentScript !== 'latin') {
+                renderKeyboardGrid('keyboard-unified', layoutUnified);
+                renderKeyboardGrid('keyboard-punct', layoutPunct);
+                renderKeyboardGrid('keyboard-yoon', layoutYoon);
+                
+                const isHira = currentScript === 'hiragana';
+                document.getElementById('logo-char').innerText = isHira ? 'あ' : 'ア';
+            } else {
+                 document.getElementById('logo-char').innerText = 'A';
+            }
+
+            // Update Status Indicator
+            const s1 = currentScript.charAt(0).toUpperCase() + currentScript.slice(1);
+            const s2 = currentMode === 'czech' ? 'CS' : 'EN';
+            document.getElementById('status-indicator').innerText = currentScript === 'latin' ? 'Latinka (Vypnuto)' : `${s1} / ${s2}`;
+        }
+
+        function setMode(mode) {
+            currentMode = mode;
+            updateUIState();
+            document.getElementById('output').focus();
+        }
+
+        function setScript(script) {
+            currentScript = script;
+            updateUIState();
+            document.getElementById('output').focus();
+        }
+
+        function toggleLayoutDirection() {
+            isLayoutReversed = !isLayoutReversed;
+            const container = document.getElementById('main-container');
+            
+            if (isLayoutReversed) {
+                // Moving Editor to top, Keyboard to bottom
+                container.classList.remove('lg:flex-row');
+                container.classList.add('layout-top-bottom');
+                document.getElementById('editor-panel').classList.remove('flex-1');
+                document.getElementById('editor-panel').classList.add('w-full');
+                document.getElementById('keyboard-panel').classList.remove('lg:w-[60%]');
+                document.getElementById('keyboard-panel').classList.add('w-full', 'mx-auto');
+            } else {
+                // Original Layout (Side by side on desktop)
+                container.classList.add('lg:flex-row');
+                container.classList.remove('layout-top-bottom');
+                document.getElementById('editor-panel').classList.add('flex-1');
+                document.getElementById('editor-panel').classList.remove('w-full');
+                document.getElementById('keyboard-panel').classList.add('lg:w-[60%]');
+                document.getElementById('keyboard-panel').classList.remove('w-full', 'mx-auto');
+            }
+        }
+
+        function insertChar(char) {
+            if(currentScript === 'latin') return;
+            const textarea = document.getElementById('output');
+            const start = textarea.selectionStart;
+            const end = textarea.selectionEnd;
+            const text = textarea.value;
+
+            textarea.value = text.substring(0, start) + char + text.substring(end);
+            textarea.setSelectionRange(start + char.length, start + char.length);
+            textarea.focus();
+            closeKanjiMenu();
+        }
+
+        function handleTyping(e) {
+            if (currentScript === 'latin') return;
+            if (isKanjiMenuOpen) return; // Don't transcribe while selecting kanji
+
+            // Ignore backspaces
+            if (e.inputType === 'deleteContentBackward' || e.inputType === 'deleteContentForward') return;
+
+            const textarea = e.target;
+            const cursorPosition = textarea.selectionStart;
+            const text = textarea.value;
+
+            const start = Math.max(0, cursorPosition - 4);
+            const prefix = text.substring(start, cursorPosition);
+            const lowerPrefix = prefix.toLowerCase();
+
+            // 0. Pravidlo pro malé znaky přes Shift (např. Shift+A -> ぁ)
+            const upperSmallMap = currentScript === 'katakana' ? {
+                'A': 'ァ', 'I': 'ィ', 'U': 'ゥ', 'E': 'ェ', 'O': 'ォ',
+                'YA': 'ャ', 'YU': 'ュ', 'YO': 'ョ',
+                'JA': 'ャ', 'JU': 'ュ', 'JO': 'ョ',
+                'TSU': 'ッ', 'CU': 'ッ', 'TU': 'ッ'
+            } : {
+                'A': 'ぁ', 'I': 'ぃ', 'U': 'ぅ', 'E': 'ぇ', 'O': 'ぉ',
+                'YA': 'ゃ', 'YU': 'ゅ', 'YO': 'ょ',
+                'JA': 'ゃ', 'JU': 'ゅ', 'JO': 'ょ',
+                'TSU': 'っ', 'CU': 'っ', 'TU': 'っ'
+            };
+
+            const upperKeys = Object.keys(upperSmallMap).sort((a, b) => b.length - a.length);
+            for (let uKey of upperKeys) {
+                if (prefix.endsWith(uKey)) {
+                    // Abychom nerozbili normální slabiky (např. 'kA' se má stát 'か', ne 'kぁ')
+                    // Pokud je to jednopísmenná samohláska, ověříme, že před ní není souhláska.
+                    if (uKey.length === 1) {
+                        const prevChar = text.substring(cursorPosition - 2, cursorPosition - 1).toLowerCase();
+                        if (/[bcdfghjklmnpqrstvwxzščřžťďň]/.test(prevChar)) {
+                            continue; // Je to souhláska, přeskočíme a necháme zpracovat standardním slovníkem dole jako normální slabiku
+                        }
+                    }
+                    
+                    const kana = upperSmallMap[uKey];
+                    const matchStart = cursorPosition - uKey.length;
+                    const newText = text.substring(0, matchStart) + kana + text.substring(cursorPosition);
+                    textarea.value = newText;
+                    
+                    const newCursorPos = matchStart + kana.length;
+                    textarea.setSelectionRange(newCursorPos, newCursorPos);
+                    return;
+                }
+            }
+
+            // 1. Rule for small tsu (double consonant)
+            const doubleConsonantRegex = /([bcdfghjklmpqrstvwxzčšž])\1$/i;
+            if (doubleConsonantRegex.test(lowerPrefix)) {
+                const sokuon = currentScript === 'hiragana' ? 'っ' : 'ッ';
+                const newText = text.substring(0, cursorPosition - 2) + sokuon + text.substring(cursorPosition - 1);
+                textarea.value = newText;
+                textarea.setSelectionRange(cursorPosition, cursorPosition);
+                return; 
+            }
+
+            // 2. Rule for dictionary mapping
+            for (let key of sortedKeys) {
+                if (lowerPrefix.endsWith(key)) {
+                    const kana = currentActiveMap[key];
+                    const matchStart = cursorPosition - key.length;
+
+                    const newText = text.substring(0, matchStart) + kana + text.substring(cursorPosition);
+                    textarea.value = newText;
+
+                    const newCursorPos = matchStart + kana.length;
+                    textarea.setSelectionRange(newCursorPos, newCursorPos);
+                    return; 
+                }
+            }
+        }
+
+        // --- KANJI API INTEGRATION ---
+        async function fetchKanji(word) {
+            if (!word || word.trim() === '') return [];
+            try {
+                // Using Google Input Tools API (JSONP style response, usually format is [["SUCCESS", [["word", ["kanji1", "kanji2", ...]]]]])
+                const response = await fetch(`https://inputtools.google.com/request?text=${encodeURIComponent(word)}&itc=ja-t-i0-und&num=10&cp=0&cs=1&ie=utf-8&oe=utf-8`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+                
+                if (data[0] === 'SUCCESS' && data[1] && data[1][0] && data[1][0][1]) {
+                    return data[1][0][1]; // Array of suggestions
+                }
+            } catch (e) {
+                console.error("Kanji fetch failed:", e);
+            }
+            return [];
+        }
+
+        function getWordAtCursor() {
+            const textarea = document.getElementById('output');
+            const text = textarea.value;
+            const pos = textarea.selectionStart;
+            
+            // Find start of word (looking backwards for non-kana/kanji, basically space or punctuation)
+            // Regex matches Japanese Kana/Kanji/Romaji. We break at spaces or punctuation.
+            let start = pos;
+            while (start > 0 && !/[\s、。.,!?\n]/.test(text[start - 1])) {
+                start--;
+            }
+            let end = pos;
+            while (end < text.length && !/[\s、。.,!?\n]/.test(text[end])) {
+                end++;
+            }
+            return { word: text.substring(start, end), start, end };
+        }
+
+        function positionKanjiMenu(textarea) {
+            const menu = document.getElementById('kanji-suggestions');
+            // Rough approximation of cursor position for a textarea
+            // In a real advanced app, we'd use a hidden div mirror to get exact X,Y coords.
+            // For simplicity, we center it or place it near the bottom of textarea.
+            menu.style.display = 'block';
+            menu.style.left = '16px'; 
+            menu.style.bottom = '40px'; 
+        }
+
+        function renderKanjiMenu() {
+            const menu = document.getElementById('kanji-suggestions');
+            menu.innerHTML = '';
+            
+            if (kanjiSuggestions.length === 0) {
+                closeKanjiMenu();
+                return;
+            }
+
+            kanjiSuggestions.forEach((kanji, idx) => {
+                const div = document.createElement('div');
+                div.className = `kanji-option ${idx === selectedKanjiIndex ? 'selected' : ''}`;
+                // Show index number for keyboard selection 1-9
+                const displayNum = idx < 9 ? `${idx + 1}. ` : '';
+                div.innerHTML = `<span class="text-xs text-gray-400 mr-2">${displayNum}</span>${kanji}`;
+                
+                div.onmouseover = () => {
+                    selectedKanjiIndex = idx;
+                    renderKanjiMenu(); // update highlight
+                };
+                
+                div.onmousedown = (e) => {
+                    e.preventDefault(); // keep focus on textarea
+                    applyKanji(kanji);
+                };
+                
+                menu.appendChild(div);
+            });
+            positionKanjiMenu();
+        }
+
+        function applyKanji(kanji) {
+            const textarea = document.getElementById('output');
+            const text = textarea.value;
+            
+            const newText = text.substring(0, currentWordStart) + kanji + text.substring(currentWordEnd);
+            textarea.value = newText;
+            
+            const newPos = currentWordStart + kanji.length;
+            textarea.setSelectionRange(newPos, newPos);
+            
+            closeKanjiMenu();
+            textarea.focus();
+        }
+
+        function closeKanjiMenu() {
+            isKanjiMenuOpen = false;
+            document.getElementById('kanji-suggestions').style.display = 'none';
+            kanjiSuggestions = [];
+        }
+
+        document.getElementById('output').addEventListener('keydown', async (e) => {
+            if (currentScript === 'latin') return;
+
+            const textarea = e.target;
+
+            if (isKanjiMenuOpen) {
+                // Handle navigation in Kanji menu
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    selectedKanjiIndex = (selectedKanjiIndex + 1) % kanjiSuggestions.length;
+                    renderKanjiMenu();
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    selectedKanjiIndex = (selectedKanjiIndex - 1 + kanjiSuggestions.length) % kanjiSuggestions.length;
+                    renderKanjiMenu();
+                } else if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    applyKanji(kanjiSuggestions[selectedKanjiIndex]);
+                } else if (e.key === 'Escape') {
+                    closeKanjiMenu();
+                } else if (e.key >= '1' && e.key <= '9') {
+                    const idx = parseInt(e.key) - 1;
+                    if (idx < kanjiSuggestions.length) {
+                        e.preventDefault();
+                        applyKanji(kanjiSuggestions[idx]);
+                    }
+                } else {
+                    // Typing something else closes menu
+                    closeKanjiMenu();
+                }
+                return;
+            }
+
+            // Trigger Kanji lookup on Space
+            if (e.key === ' ') {
+                const { word, start, end } = getWordAtCursor();
+                // Only lookup if the word contains Japanese characters (Kana)
+                if (word && /[\u3040-\u309F\u30A0-\u30FF]/.test(word)) {
+                    e.preventDefault(); // Prevent typing space yet
+                    currentWordStart = start;
+                    currentWordEnd = end;
+                    
+                    kanjiSuggestions = await fetchKanji(word);
+                    // Add the original word as the first option
+                    if(kanjiSuggestions.length > 0 && kanjiSuggestions[0] !== word) {
+                        kanjiSuggestions.unshift(word);
+                    }
+                    
+                    if (kanjiSuggestions.length > 0) {
+                        isKanjiMenuOpen = true;
+                        selectedKanjiIndex = 0;
+                        renderKanjiMenu();
+                    } else {
+                        // If no suggestions, just insert space
+                        insertChar(' ');
+                    }
+                }
+            }
+        });
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 2500);
+        }
+
+        function copyText() {
+            const textarea = document.getElementById('output');
+            textarea.select();
+            document.execCommand('copy');
+            textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+            showToast('Zkopírováno (Originál)');
+        }
+
+        // Helper for Czech Romaji conversion
+        function convertToCzechRomaji(text) {
+            // Using WanaKana to get Hepburn first, then converting to Czech transcript
+            // according to the specific provided PDF table rules.
+            let romaji = wanakana.toRomaji(text);
+            
+            // Map Hepburn -> Czech Transcript
+            romaji = romaji
+                // Dži, Dža...
+                .replace(/ja/g, 'dža').replace(/ji/g, 'dži').replace(/ju/g, 'džu').replace(/jo/g, 'džo')
+                // Ši, Ša...
+                .replace(/sha/g, 'ša').replace(/shi/g, 'ši').replace(/shu/g, 'šu').replace(/sho/g, 'šo')
+                // Či, Ča...
+                .replace(/cha/g, 'ča').replace(/chi/g, 'či').replace(/chu/g, 'ču').replace(/cho/g, 'čo')
+                // Cu
+                .replace(/tsu/g, 'cu')
+                // Ňa, Ňu...
+                .replace(/nya/g, 'ňa').replace(/nyu/g, 'ňu').replace(/nyo/g, 'ňo')
+                // Kja, Gja, Hja, Bja, Pja, Mja, Rja... (Palatalized)
+                .replace(/kya/g, 'kja').replace(/kyu/g, 'kju').replace(/kyo/g, 'kjo')
+                .replace(/gya/g, 'gja').replace(/gyu/g, 'gju').replace(/gyo/g, 'gjo')
+                .replace(/hya/g, 'hja').replace(/hyu/g, 'hju').replace(/hyo/g, 'hjo')
+                .replace(/bya/g, 'bja').replace(/byu/g, 'bju').replace(/byo/g, 'bjo')
+                .replace(/pya/g, 'pja').replace(/pyu/g, 'pju').replace(/pyo/g, 'pjo')
+                .replace(/mya/g, 'mja').replace(/myu/g, 'mju').replace(/myo/g, 'mjo')
+                .replace(/rya/g, 'rja').replace(/ryu/g, 'rju').replace(/ryo/g, 'rjo')
+                // Ya -> Ja
+                .replace(/ya/g, 'ja').replace(/yu/g, 'ju').replace(/yo/g, 'jo');
+                
+            return romaji;
+        }
+
+        function copyAsLatin() {
+            const textarea = document.getElementById('output');
+            const text = textarea.value;
+            if (!text) {
+                showToast('Není co kopírovat');
+                return;
+            }
+
+            let romaji = '';
+            if (currentMode === 'czech') {
+                romaji = convertToCzechRomaji(text);
+            } else {
+                romaji = wanakana.toRomaji(text);
+            }
+
+            // Create temporary textarea to copy from
+            const temp = document.createElement('textarea');
+            temp.value = romaji;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            document.body.removeChild(temp);
+            
+            showToast('Zkopírováno v Latince (Romaji)');
+        }
+
+        function toggleKanaRomaji() {
+            const textarea = document.getElementById('output');
+            const text = textarea.value;
+            if (!text) return;
+
+            // Detect if text is mostly Japanese or mostly Romaji
+            const isJapanese = wanakana.isJapanese(text) || /[\u3040-\u309F\u30A0-\u30FF]/.test(text);
+
+            if (isJapanese) {
+                // Convert to Romaji based on mode
+                textarea.value = currentMode === 'czech' ? convertToCzechRomaji(text) : wanakana.toRomaji(text);
+                showToast('Převedeno do latinky');
+            } else {
+                // Convert to Kana based on script
+                const options = {
+                    IMEMode: true,
+                    useObsoleteKana: false
+                };
+                
+                // If it's czech, try to normalize it to hepburn first for wanakana to parse it correctly
+                let prepText = text;
+                if(currentMode === 'czech') {
+                    prepText = prepText
+                        .replace(/ša/g, 'sha').replace(/ši/g, 'shi').replace(/šu/g, 'shu').replace(/šo/g, 'sho')
+                        .replace(/ča/g, 'cha').replace(/či/g, 'chi').replace(/ču/g, 'chu').replace(/čo/g, 'cho')
+                        .replace(/cu/g, 'tsu')
+                        .replace(/dža/g, 'ja').replace(/dži/g, 'ji').replace(/džu/g, 'ju').replace(/džo/g, 'jo')
+                        .replace(/ňa/g, 'nya').replace(/ňu/g, 'nyu').replace(/ňo/g, 'nyo')
+                        .replace(/kja/g, 'kya').replace(/kju/g, 'kyu').replace(/kjo/g, 'kyo')
+                        .replace(/gja/g, 'gya').replace(/gju/g, 'gyu').replace(/gjo/g, 'gyo')
+                        .replace(/hja/g, 'hya').replace(/hju/g, 'hyu').replace(/hjo/g, 'hyo')
+                        .replace(/bja/g, 'bya').replace(/bju/g, 'byu').replace(/bjo/g, 'byo')
+                        .replace(/pja/g, 'pya').replace(/pju/g, 'pyu').replace(/pjo/g, 'pyo')
+                        .replace(/mja/g, 'mya').replace(/mju/g, 'myu').replace(/mjo/g, 'myo')
+                        .replace(/rja/g, 'rya').replace(/rju/g, 'ryu').replace(/rjo/g, 'ryo')
+                        .replace(/ja/g, 'ya').replace(/ju/g, 'yu').replace(/jo/g, 'yo');
+                }
+
+                if (currentScript === 'katakana') {
+                    textarea.value = wanakana.toKatakana(prepText, options);
+                } else {
+                    textarea.value = wanakana.toHiragana(prepText, options);
+                }
+                showToast('Převedeno do Kana');
+            }
+        }
+
+        function clearText() {
+            const textarea = document.getElementById('output');
+            textarea.value = '';
+            textarea.focus();
+        }
+
+        // Handle Paste Event to auto-convert Romaji to Kana
+        document.getElementById('output').addEventListener('paste', (e) => {
+            if (currentScript === 'latin') return;
+            
+            // Prevent default paste
+            e.preventDefault();
+            
+            // Get pasted text
+            let paste = (e.clipboardData || window.clipboardData).getData('text');
+            
+            // If it's already Japanese, just insert it
+            if (wanakana.isJapanese(paste) || /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]/.test(paste)) {
+                 document.execCommand('insertText', false, paste);
+                 return;
+            }
+
+            // Convert pasted Romaji to Kana
+            let prepText = paste;
+            if(currentMode === 'czech') {
+                prepText = prepText.toLowerCase()
+                        .replace(/ša/g, 'sha').replace(/ši/g, 'shi').replace(/šu/g, 'shu').replace(/šo/g, 'sho')
+                        .replace(/ča/g, 'cha').replace(/či/g, 'chi').replace(/ču/g, 'chu').replace(/čo/g, 'cho')
+                        .replace(/cu/g, 'tsu')
+                        .replace(/dža/g, 'ja').replace(/dži/g, 'ji').replace(/džu/g, 'ju').replace(/džo/g, 'jo')
+                        .replace(/ňa/g, 'nya').replace(/ňu/g, 'nyu').replace(/ňo/g, 'nyo')
+                        .replace(/kja/g, 'kya').replace(/kju/g, 'kyu').replace(/kjo/g, 'kyo')
+                        .replace(/gja/g, 'gya').replace(/gju/g, 'gyu').replace(/gjo/g, 'gyo')
+                        .replace(/hja/g, 'hya').replace(/hju/g, 'hyu').replace(/hjo/g, 'hyo')
+                        .replace(/bja/g, 'bya').replace(/bju/g, 'byu').replace(/bjo/g, 'byo')
+                        .replace(/pja/g, 'pya').replace(/pju/g, 'pyu').replace(/pjo/g, 'pyo')
+                        .replace(/mja/g, 'mya').replace(/mju/g, 'myu').replace(/mjo/g, 'myo')
+                        .replace(/rja/g, 'rya').replace(/rju/g, 'ryu').replace(/rjo/g, 'ryo')
+                        .replace(/ja/g, 'ya').replace(/ju/g, 'yu').replace(/jo/g, 'yo');
+            }
+
+            let converted = currentScript === 'katakana' ? wanakana.toKatakana(prepText) : wanakana.toHiragana(prepText);
+            document.execCommand('insertText', false, converted);
+        });
+
+        // Event listeners
+        document.getElementById('output').addEventListener('input', handleTyping);
+        
+        // Hide kanji menu if clicked outside
+        document.addEventListener('click', (e) => {
+            if (isKanjiMenuOpen && e.target.id !== 'output' && !e.target.closest('#kanji-suggestions')) {
+                closeKanjiMenu();
+            }
+        });
+
+        // Initialization
+        window.onload = () => {
+            // WanaKana library check
+            if (typeof wanakana === 'undefined') {
+                console.warn("WanaKana library not loaded. Romaji conversion features may be limited.");
+            }
+            updateUIState(); 
+        };
+    </script>
+</body>
+</html>

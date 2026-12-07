@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HTML5 Pro Editor & Náhled</title>
+  <!-- Prism.js pro zvýrazňování syntaxe -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --header: #334155;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --text: #f8fafc;
+      --border: #475569;
+      --editor-bg: #111827;
+      --gutter-width: 50px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      background-color: var(--header);
+      padding: 10px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+      z-index: 100;
+    }
+
+    .brand {
+      font-weight: bold;
+      font-size: 1.1rem;
+      color: #93c5fd;
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+    }
+
+    button, .file-label {
+      background-color: var(--accent);
+      color: white;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      transition: all 0.2s;
+    }
+
+    button:hover, .file-label:hover {
+      background-color: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    input[type="file"] { display: none; }
+
+    main {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+
+    .editor-wrapper, .preview-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      position: relative;
+    }
+
+    .panel-label {
+      background-color: #020617;
+      padding: 6px 15px;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #64748b;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      z-index: 10;
+    }
+
+    .editor-area {
+      flex: 1;
+      position: relative;
+      background-color: var(--editor-bg);
+      display: flex;
+      overflow: hidden;
+    }
+
+    .gutter {
+      width: var(--gutter-width);
+      background-color: #0f172a;
+      border-right: 1px solid var(--border);
+      color: #475569;
+      font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+      font-size: 14px;
+      line-height: 21px; /* Přesná výška řádku v pixelech (1.5 * 14px) */
+      padding-top: 20px;
+      text-align: right;
+      padding-right: 10px;
+      user-select: none;
+      z-index: 5;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .line-numbers-content {
+      position: relative;
+    }
+
+    .code-view {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* NAPROSTO IDENTICKÉ STYLY PRO OBĚ VRSTVY */
+    #codeEditor, #highlighting {
+      margin: 0 !important;
+      padding: 20px !important;
+      border: 0 !important;
+      width: 100% !important;
+      height: 100% !important;
+      position: absolute !important;
+      top: 0 !important;
+      left: 0 !important;
+      tab-size: 2 !important;
+      font-family: 'Consolas', 'Monaco', 'Courier New', monospace !important;
+      font-size: 14px !important;
+      line-height: 21px !important; /* 1.5 * 14px */
+      white-space: pre !important; /* Změněno na pre pro přesnost, vypnuto zalamování */
+      word-spacing: normal !important;
+      word-break: normal !important;
+      word-wrap: normal !important;
+      overflow: auto !important;
+    }
+
+    #codeEditor {
+      z-index: 2;
+      background: transparent !important;
+      color: transparent !important;
+      caret-color: #fff;
+      resize: none;
+      outline: none;
+      -webkit-text-fill-color: transparent;
+    }
+
+    #highlighting {
+      z-index: 1;
+      pointer-events: none;
+      background: transparent !important;
+      color: #ccc;
+    }
+
+    /* Reset Prism defaultů, které dělají neplechu */
+    pre[class*="language-"] {
+      background: transparent !important;
+      text-shadow: none !important;
+      overflow: hidden !important;
+    }
+
+    code[class*="language-"] {
+      color: inherit !important;
+      text-shadow: none !important;
+      font-family: inherit !important;
+      font-size: inherit !important;
+      line-height: inherit !important;
+      background: transparent !important;
+      padding: 0 !important;
+    }
+
+    .preview-container {
+      border-left: 2px solid var(--border);
+      background-color: white;
+    }
+
+    iframe {
+      width: 100%;
+      flex: 1;
+      border: none;
+    }
+
+    @media (max-width: 768px) {
+      main { flex-direction: column; }
+      .preview-container { border-left: none; border-top: 2px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">HTML5 PRO EDITOR</div>
+    <div class="controls">
+      <label class="file-label">
+        Otevřít
+        <input type="file" id="loadFile" accept=".html,.htm">
+      </label>
+      <button id="saveBtn">Uložit</button>
+      <button id="clearBtn" style="background-color: #991b1b;">Vymazat</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="editor-wrapper">
+      <div class="panel-label">
+        <span>Editor kódu</span>
+        <span id="charCount">0 znaků</span>
+      </div>
+      <div class="editor-area">
+        <div class="gutter">
+          <div id="lineNumbers" class="line-numbers-content">1</div>
+        </div>
+        
+        <div class="code-view">
+          <textarea id="codeEditor" spellcheck="false" oninput="updateAll()" onscroll="syncScroll()"><!DOCTYPE html>
+<html>
+<head>
+  <style>
+    body { 
+      background: #f0f4f8; 
+      font-family: system-ui; 
+      display: grid; 
+      place-items: center; 
+      height: 90vh; 
+    }
+    .card {
+      background: white;
+      padding: 2rem;
+      border-radius: 1rem;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+      text-align: center;
+    }
+    h1 { color: #2563eb; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Zarovnaný kurzor</h1>
+    <p>Nyní by měl být kurzor přesně na řádku s kódem.</p>
+    <button onclick="alert('Funguje!')">Test</button>
+  </div>
+</body>
+</html></textarea>
+          <pre id="highlighting" aria-hidden="true" class="language-html"><code class="language-html" id="highlightingContent"></code></pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="preview-container">
+      <div class="panel-label">Živý náhled</div>
+      <iframe id="preview"></iframe>
+    </div>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-css.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-markup.min.js"></script>
+
+  <script>
+    const editor = document.getElementById('codeEditor');
+    const highlightingContent = document.getElementById('highlightingContent');
+    const highlighting = document.getElementById('highlighting');
+    const preview = document.getElementById('preview');
+    const lineNumbers = document.getElementById('lineNumbers');
+    const charCount = document.getElementById('charCount');
+
+    function syncScroll() {
+      // Synchronizace skrolu do všech směrů
+      highlighting.scrollTop = editor.scrollTop;
+      highlighting.scrollLeft = editor.scrollLeft;
+      // Posun čísel řádků vertikálně
+      lineNumbers.style.top = `-${editor.scrollTop}px`;
+    }
+
+    function updateAll() {
+      let text = editor.value;
+
+      // Prism potřebuje koncovou mezeru u prázdných řádků, aby je vykreslil
+      const content = text.endsWith('\n') ? text + ' ' : text;
+      
+      highlightingContent.textContent = content;
+      Prism.highlightElement(highlightingContent);
+
+      const lines = text.split('\n').length;
+      lineNumbers.innerHTML = Array.from({length: lines}, (_, i) => i + 1).join('<br>');
+
+      charCount.textContent = `${text.length} znaků`;
+
+      const previewDoc = preview.contentDocument || preview.contentWindow.document;
+      previewDoc.open();
+      previewDoc.write(text);
+      previewDoc.close();
+      
+      syncScroll();
+    }
+
+    // Tabulátor
+    editor.addEventListener('keydown', function(e) {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const start = this.selectionStart;
+        const end = this.selectionEnd;
+        this.value = this.value.substring(0, start) + "  " + this.value.substring(end);
+        this.selectionStart = this.selectionEnd = start + 2;
+        updateAll();
+      }
+    });
+
+    // Soubory
+    document.getElementById('loadFile').addEventListener('change', function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        editor.value = ev.target.result;
+        updateAll();
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById('saveBtn').addEventListener('click', () => {
+      const blob = new Blob([editor.value], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'index.html';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      editor.value = '';
+      updateAll();
+    });
+
+    // Start
+    window.onload = updateAll;
+  </script>
+</body>
+</html>

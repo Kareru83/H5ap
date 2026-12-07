@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HTML Offline Generátor</title>
+    <!-- Tailwind CSS pro moderní vzhled -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- JSZip pro balení do ZIPu -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- FileSaver pro stažení ZIPu -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+</head>
+<body class="bg-gray-100 min-h-screen text-gray-800 font-sans p-6">
+
+    <div class="max-w-3xl mx-auto bg-white rounded-xl shadow-lg overflow-hidden">
+        <div class="p-8">
+            <div class="flex items-center gap-3 mb-6">
+                <svg class="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                <h1 class="text-2xl font-bold text-gray-900">Offline HTML Generátor</h1>
+            </div>
+            
+            <p class="text-gray-600 mb-8">
+                Tento nástroj načte váš HTML soubor, najde v něm odkazy na externí zdroje (skripty jako <code>.js</code>, styly, obrázky), stáhne je a upraví HTML tak, aby odkazovalo na stažené lokální soubory. Vše vám nakonec nabídne ke stažení v jednom ZIP archivu (obsahujícím původní i nový <code>_offline</code> soubor).
+            </p>
+
+            <!-- Formulář -->
+            <div class="space-y-6">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">1. Vyberte původní HTML soubor</label>
+                    <input type="file" id="htmlFileInput" accept=".html,.htm" class="block w-full text-sm text-gray-500
+                        file:mr-4 file:py-2 file:px-4
+                        file:rounded-md file:border-0
+                        file:text-sm file:font-semibold
+                        file:bg-blue-50 file:text-blue-700
+                        hover:file:bg-blue-100 border border-gray-300 rounded-md
+                    "/>
+                </div>
+
+                <div class="flex items-center">
+                    <input id="downloadLinks" type="checkbox" class="w-4 h-4 text-blue-600 bg-gray-100 border-gray-300 rounded focus:ring-blue-500">
+                    <label for="downloadLinks" class="ml-2 text-sm font-medium text-gray-700">
+                        Pokusit se stáhnout i cíle běžných odkazů (&lt;a href="..."&gt;) (Může trvat déle)
+                    </label>
+                </div>
+
+                <button id="processBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-md transition duration-200 flex justify-center items-center gap-2">
+                    <span>Zpracovat a vytvořit ZIP</span>
+                </button>
+            </div>
+
+            <!-- Logovací okno -->
+            <div class="mt-8">
+                <h2 class="text-lg font-semibold text-gray-900 mb-2">Průběh:</h2>
+                <div id="logArea" class="bg-gray-900 text-green-400 font-mono text-sm p-4 rounded-md h-64 overflow-y-auto whitespace-pre-wrap">Čekám na spuštění...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const processBtn = document.getElementById('processBtn');
+        const fileInput = document.getElementById('htmlFileInput');
+        const downloadLinksCheckbox = document.getElementById('downloadLinks');
+        const logArea = document.getElementById('logArea');
+
+        // Funkce pro přidání zprávy do logu
+        function log(message, isError = false) {
+            const span = document.createElement('span');
+            span.textContent = message + '\n';
+            if (isError) span.className = 'text-red-400';
+            logArea.appendChild(span);
+            logArea.scrollTop = logArea.scrollHeight;
+        }
+
+        // Vyčištění logu
+        function clearLog() {
+            logArea.innerHTML = '';
+        }
+
+        // Získání unikátního jména souboru (ochrana proti přepsání, např. dva index.js)
+        function getUniqueFilename(baseName, usedNames) {
+            let name = baseName;
+            // Odstranění query parametrů z jména souboru (např. script.js?v=1.2 -> script.js)
+            name = name.split('?')[0].split('#')[0];
+            
+            // Pokud jméno chybí nebo je prázdné
+            if (!name || name === '') {
+                name = 'downloaded_file.bin';
+            }
+
+            let counter = 1;
+            const dotIndex = name.lastIndexOf('.');
+            let ext = '';
+            let body = name;
+            
+            if (dotIndex > 0) {
+                ext = name.substring(dotIndex);
+                body = name.substring(0, dotIndex);
+            }
+
+            while (usedNames.has(name)) {
+                name = `${body}_${counter}${ext}`;
+                counter++;
+            }
+            usedNames.add(name);
+            return name;
+        }
+
+        // Hlavní asynchronní funkce pro zpracování
+        async function processFile() {
+            if (!fileInput.files.length) {
+                clearLog();
+                log('Chyba: Nejprve vyberte HTML soubor k nahrání.', true);
+                return;
+            }
+
+            processBtn.disabled = true;
+            processBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            clearLog();
+            log('Spouštím zpracování...');
+
+            try {
+                const file = fileInput.files[0];
+                const originalName = file.name;
+                const baseName = originalName.replace(/\.html$/i, '');
+                const text = await file.text();
+
+                // Inicializace ZIPu
+                const zip = new JSZip();
+                zip.file(originalName, text); // Přidání původního souboru
+                log(`[ZIP] Přidán původní soubor: ${originalName}`);
+
+                // Parsování HTML pomocí DOMParseru
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(text, 'text/html');
+
+                const resources = [];
+                // Hledání skriptů
+                doc.querySelectorAll('script[src]').forEach(el => resources.push({el, attr: 'src'}));
+                // Hledání stylů
+                doc.querySelectorAll('link[rel="stylesheet"][href]').forEach(el => resources.push({el, attr: 'href'}));
+                // Hledání obrázků
+                doc.querySelectorAll('img[src]').forEach(el => resources.push({el, attr: 'src'}));
+                
+                // Volitelně hledání odkazů na další weby
+                if (downloadLinksCheckbox.checked) {
+                    doc.querySelectorAll('a[href]').forEach(el => resources.push({el, attr: 'href'}));
+                }
+
+                log(`Nalezeno ${resources.length} potenciálních prvků k lokálnímu stažení.`);
+
+                const usedFilenames = new Set();
+                let downloadedCount = 0;
+
+                for (const res of resources) {
+                    const url = res.el.getAttribute(res.attr);
+                    
+                    // Kontrola, zda se jedná o absolutní http/https URL
+                    if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+                        try {
+                            log(`\nStahuji: ${url}`);
+                            
+                            // Extrakce názvu souboru z URL
+                            const urlObj = new URL(url);
+                            let rawFilename = urlObj.pathname.split('/').pop();
+                            
+                            // Speciální pravidlo pro cesty bez jména souboru (např. domena.cz/)
+                            if (!rawFilename) rawFilename = 'index.html';
+                            
+                            const filename = getUniqueFilename(rawFilename, usedFilenames);
+
+                            // 1. Pokus o přímé stažení (Většina CDN jako unpkg nebo cdnjs to nativně povoluje)
+                            // 2. Pokud selže (např. kvůli přísnému CORS na cizím webu), použijeme záložní proxy
+                            let blob;
+                            try {
+                                const directResponse = await fetch(url);
+                                if (!directResponse.ok) throw new Error(`HTTP Status ${directResponse.status}`);
+                                blob = await directResponse.blob();
+                            } catch (directError) {
+                                log(`  (Přímé stažení zablokováno, zkouším přes proxy...)`);
+                                const proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url);
+                                const proxyResponse = await fetch(proxyUrl);
+                                if (!proxyResponse.ok) {
+                                    throw new Error(`HTTP chyba z proxy! Status: ${proxyResponse.status}`);
+                                }
+                                blob = await proxyResponse.blob();
+                            }
+                            
+                            // Uložení staženého souboru do ZIP archivu
+                            zip.file(filename, blob);
+                            log(`[ZIP] Přidáno: ${filename}`);
+
+                            // Úprava HTML tak, aby ukazovalo na lokální stažený soubor (ve stejné složce)
+                            res.el.setAttribute(res.attr, filename);
+                            downloadedCount++;
+                            log(`[HTML] Upraven odkaz na: ${filename}`);
+
+                        } catch (e) {
+                            log(`[CHYBA] Nepodařilo se stáhnout ${url}. Důvod: ${e.message}`, true);
+                            log(`Původní odkaz v HTML zůstane nezměněn.`, true);
+                        }
+                    }
+                }
+
+                log(`\nStahování dokončeno. Úspěšně staženo: ${downloadedCount}`);
+                log('Generuji upravený HTML kód...');
+
+                // Serializace upraveného DOM zpět na HTML text
+                // Přidání DOCTYPE, jelikož outerHTML kořene jej neobsahuje
+                const modifiedHtml = '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+                const offlineName = `${baseName}_offline.html`;
+                
+                zip.file(offlineName, modifiedHtml);
+                log(`[ZIP] Přidán upravený soubor: ${offlineName}`);
+
+                log('\nZabaluji ZIP archív, prosím čekejte...');
+                const zipContent = await zip.generateAsync({ type: 'blob' });
+                
+                const zipFilename = `${baseName}_offline_package.zip`;
+                saveAs(zipContent, zipFilename);
+                log(`\nHOTOVO! Archív ${zipFilename} se nyní stahuje.`);
+
+            } catch (error) {
+                log(`\n[KRITICKÁ CHYBA] Během procesu nastala neočekávaná chyba: ${error.message}`, true);
+            } finally {
+                processBtn.disabled = false;
+                processBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            }
+        }
+
+        // Připojení události na tlačítko
+        processBtn.addEventListener('click', processFile);
+    </script>
+</body>
+</html>

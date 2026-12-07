@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Katalog Aplikací</title>
+    <style>
+
+        /* Základní styly pro plynulý přechod */
+        body { margin: 0; padding: 20px; box-sizing: border-box; transition: background 0.3s, color 0.3s; min-height: 100vh; }
+        .controls-container { text-align: center; margin-bottom: 20px; display: flex; justify-content: center; gap: 15px; flex-wrap: wrap; }
+        .controls-container select { padding: 5px; font-weight: bold; cursor: pointer; outline: none; }
+        
+        /* THEME: RETRO OS (Default) */
+        body.theme-retroos { font-family: 'Courier New', Courier, monospace; background: #008080; color: #fff; }
+        .theme-retroos .controls-container select { background: #c0c0c0; color: #000; border: 2px solid #fff; box-shadow: inset -1px -1px #000, inset 1px 1px #fff; font-family: 'Courier New', monospace; }
+        .theme-retroos .os-container { max-width: 650px; margin: 0 auto; background: #c0c0c0; border: 2px solid #fff; box-shadow: inset -2px -2px #000, inset 2px 2px #fff; padding: 15px; color: #000; }
+        .theme-retroos .os-header { text-align: center; margin-top: 0; padding-bottom: 10px; border-bottom: 2px inset #fff; display: flex; justify-content: center; position: relative; }
+        .theme-retroos .os-title { font-size: 24px; font-weight: bold; }
+        .theme-retroos .os-close { display: none; }
+        .theme-retroos .os-subtitle { font-size: 11px; text-align: center; margin-bottom: 20px; color: #000; }
+        .theme-retroos .app-card { background: #fff; border: 2px solid #000; padding: 10px; margin-bottom: 10px; display: flex; gap: 15px; align-items: center; box-shadow: 2px 2px 0px #000; }
+        .theme-retroos .icon { font-size: 30px; border: 2px solid #000; padding: 10px; min-width: 40px; text-align: center; background: #e0e0e0; }
+        .theme-retroos .info { flex-grow: 1; }
+        .theme-retroos .title-row { display: flex; align-items: center; gap: 10px; margin-bottom: 5px; }
+        .theme-retroos .title { font-weight: bold; font-size: 16px; text-transform: uppercase; margin: 0; }
+        .theme-retroos .version { font-size: 11px; background: #008080; color: #fff; padding: 2px 6px; font-weight: bold; border-radius: 2px; }
+        .theme-retroos .desc { font-size: 12px; color: #444; }
+        .theme-retroos .actions { display: flex; flex-direction: column; gap: 5px; min-width: 150px; }
+        .theme-retroos .action-btn { background: #000; color: #fff; border: 2px outset #fff; padding: 8px 10px; cursor: pointer; font-family: inherit; font-weight: bold; font-size: 11px;}
+        .theme-retroos .action-btn:active { border: 2px inset #fff; }
+        .theme-retroos .action-btn.done { background: #888; cursor: default; }
+
+        /* THEME: WINDOWS 95 */
+        body.theme-win95 { font-family: 'MS Sans Serif', Tahoma, Arial, sans-serif; background: #008080; color: #000; display: flex; flex-direction: column; align-items: center; }
+        .theme-win95 .controls-container select { background: #c0c0c0; color: #000; border-top: 2px solid #fff; border-left: 2px solid #fff; border-right: 2px solid #000; border-bottom: 2px solid #000; font-family: 'MS Sans Serif', sans-serif; }
+        .theme-win95 .os-container { background: #c0c0c0; border-top: 2px solid #fff; border-left: 2px solid #fff; border-right: 2px solid #000; border-bottom: 2px solid #000; width: 100%; max-width: 650px; box-shadow: 2px 2px 0px #000; display: flex; flex-direction: column; max-height: 90vh; }
+        .theme-win95 .os-header { background: #000080; color: #fff; font-weight: bold; padding: 3px 5px; display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+        .theme-win95 .os-close { background: #c0c0c0; color: #000; border-top: 2px solid #fff; border-left: 2px solid #fff; border-right: 2px solid #000; border-bottom: 2px solid #000; padding: 0 4px; font-weight: bold; cursor: default; font-size: 12px; }
+        .theme-win95 .os-body { padding: 10px; display: flex; flex-direction: column; overflow: hidden; }
+        .theme-win95 .os-subtitle { font-size: 12px; margin-top: 0; margin-bottom: 10px; }
+        .theme-win95 #catalog { background: #fff; border-top: 2px solid #808080; border-left: 2px solid #808080; border-right: 2px solid #fff; border-bottom: 2px solid #fff; overflow-y: auto; padding: 2px; flex-grow: 1; }
+        .theme-win95 .app-card { display: flex; gap: 10px; padding: 8px; border-bottom: 1px dotted #c0c0c0; align-items: center; }
+        .theme-win95 .app-card:last-child { border-bottom: none; }
+        .theme-win95 .icon { font-size: 32px; width: 40px; text-align: center; }
+        .theme-win95 .info { flex-grow: 1; }
+        .theme-win95 .title-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+        .theme-win95 .title { font-weight: bold; font-size: 14px; margin: 0; }
+        .theme-win95 .version { font-size: 10px; background: #808080; color: #fff; padding: 2px 4px; box-shadow: inset 1px 1px #000, inset -1px -1px #fff; }
+        .theme-win95 .desc { font-size: 12px; color: #333; }
+        .theme-win95 .actions { display: flex; flex-direction: column; gap: 4px; min-width: 140px; }
+        .theme-win95 .action-btn { background: #c0c0c0; border-top: 2px solid #fff; border-left: 2px solid #fff; border-right: 2px solid #000; border-bottom: 2px solid #000; padding: 4px; cursor: pointer; font-family: inherit; font-size: 11px; font-weight: bold; color: #000; }
+        .theme-win95 .action-btn:active { border-top: 2px solid #000; border-left: 2px solid #000; border-right: 2px solid #fff; border-bottom: 2px solid #fff; padding: 5px 3px 3px 5px; }
+        .theme-win95 .action-btn.done { color: #808080; text-shadow: 1px 1px 0px #fff; }
+
+        /* THEME: DOS TERMINAL */
+        body.theme-dos { font-family: 'Consolas', 'Courier New', monospace; background: #000; color: #aaa; display: flex; flex-direction: column; align-items: center; }
+        .theme-dos .controls-container select { background: #0000aa; color: #55ffff; border: 1px solid #55ffff; font-family: 'Consolas', monospace; }
+        .theme-dos .os-container { background: #0000aa; border: 2px solid #55ffff; width: 100%; max-width: 700px; padding: 2px; color: #55ffff; box-shadow: 5px 5px 0 #000; }
+        .theme-dos .os-header { background: #55ffff; color: #0000aa; text-align: center; font-weight: bold; padding: 5px; margin-bottom: 10px; letter-spacing: 2px; }
+        .theme-dos .os-close { display: none; }
+        .theme-dos .os-subtitle { display: none; }
+        .theme-dos #catalog { padding: 10px; max-height: 70vh; overflow-y: auto; background: #0000aa; }
+        .theme-dos .app-card { border-bottom: 1px dashed #5555ff; padding: 10px 0; display: flex; gap: 15px; align-items: flex-start; }
+        .theme-dos .app-card:last-child { border-bottom: none; }
+        .theme-dos .icon { font-size: 24px; color: #fff; background: #000; padding: 5px; border: 1px solid #55ffff; min-width: 40px; text-align: center; }
+        .theme-dos .info { flex-grow: 1; }
+        .theme-dos .title-row { display: flex; align-items: center; margin-bottom: 5px; }
+        .theme-dos .title { color: #ffff55; font-weight: bold; font-size: 16px; text-transform: uppercase; margin: 0; }
+        .theme-dos .title::before { content: "> "; color: #55ffff; }
+        .theme-dos .version { font-size: 12px; color: #55ffff; margin-left: 8px; font-weight: bold; }
+        .theme-dos .version::before { content: "[v"; }
+        .theme-dos .version::after { content: "]"; }
+        .theme-dos .desc { font-size: 14px; color: #fff; }
+        .theme-dos .actions { display: flex; flex-direction: column; gap: 8px; min-width: 150px; }
+        .theme-dos .action-btn { background: #000; color: #55ffff; border: 1px solid #55ffff; padding: 5px 15px; cursor: pointer; font-family: inherit; font-size: 14px; font-weight: bold; text-transform: uppercase; text-align: center; }
+        .theme-dos .action-btn:hover { background: #55ffff; color: #000; }
+        .theme-dos .action-btn:active { background: #00aaaa; color: #fff; }
+        .theme-dos .action-btn.done { color: #555; border-color: #555; pointer-events: none; }
+            
+    </style>
+</head>
+<body class="theme-retroos">
+
+    <div class="controls-container">
+        <select id="theme-select">
+            <option value="theme-retroos">Vzhled: Retro OS (Výchozí)</option>
+            <option value="theme-win95">Vzhled: Windows 95</option>
+            <option value="theme-dos">Vzhled: DOS Terminal</option>
+        </select>
+        <select id="sort-select">
+            <option value="default">Řazení: Dle autora (Výchozí)</option>
+            <option value="az">Řazení: A - Z</option>
+            <option value="za">Řazení: Z - A</option>
+        </select>
+    </div>
+    <div class="os-container">
+        <div class="os-header">
+            <span class="os-title">Katalog Aplikací</span>
+            <span class="os-close">X</span>
+        </div>
+        <div class="os-body">
+            <p class="os-subtitle">Repozitář softwaru. Soubory se stahují dynamicky.</p>
+            <div id="catalog"></div>
+        </div>
+    </div>
+    <script>
+        const apps = [{"id":"app_1790149388153_2pj2y","filename":"h5_epub_generator.h5ap","name":"H5 EPUB Generátor","version":"2.5","iconText":"✍️","desc":"Tvorba eKnih různých formátů."},{"id":"app_1790147000711_4496d","filename":"bocore.h5ap","name":"BoCoRe","version":"3.1","iconText":"📚","desc":"Čtečka komiksů a knížek"},{"id":"app_1790149446853_f2g8d","filename":"h5book.h5ap","name":"H5Book","version":"1.6","iconText":"📖","desc":"Čtečka knih."},{"id":"app_1790149822878_dlyy4","filename":"h5_travel_combiner.h5ap","name":"H5 Travel Combiner","version":"1.9","iconText":"✈️","desc":"Plánovač cest."},{"id":"app_1790150318144_ah0kd","filename":"d&d_editor_karet.h5ap","name":"D&D Editor Karet","version":"3.2","iconText":"🐉","desc":"D&D Editor Karet postav, zviřat, vybavení"},{"id":"app_1790150424647_xkqyp","filename":"d&d_map_editor.h5ap","name":"D&D Map Editor","version":"1.0","iconText":"🗺️","desc":"D&D Hex/Čtvercový Mapový Editor"},{"id":"app_1790150563981_1rzrv","filename":"image_slicer.h5ap","name":"Image Slicer","version":"1.18","iconText":"✂️","desc":"Rozřezávač obrázků na čtverce"},{"id":"app_1790150873601_st4sr","filename":"tavern_table.h5ap","name":"Tavern Table","version":"5.4","iconText":"🍻","desc":"Tavern Table hraci plocha pro promítání map a postav na obrazovce."},{"id":"app_1790151129994_dhpni","filename":"syncpoint.h5ap","name":"SyncPoint","version":"1.3","iconText":"🖼️","desc":"Zarovnání fotografií podle bodů."},{"id":"app_1790151300980_ckc5h","filename":"qrean_code.h5ap","name":"QREAN code","version":"1.3","iconText":"🦓","desc":"Generátor QR a EAN kódů."},{"id":"app_1790151463571_nmtbt","filename":"html5_pro_editor.h5ap","name":"HTML5 Pro Editor & Náhled","version":"1.5","iconText":"🧱","desc":"HTML5 Pro Editor s živým náhledem."},{"id":"app_1790151889488_tf7ge","filename":"japonska_klavesnice.h5ap","name":"Japonská Klávesnice","version":"1.5","iconText":"あ","desc":"Japonská Klávesnice a konvertor mezi fonty."},{"id":"app_1790152011244_f2bn1","filename":"pexkar.h5ap","name":"PexKar","version":"1.6","iconText":"🎴","desc":"PexKar - Generátor Pexesa a Kartiček"},{"id":"app_1790154054904_bjw2u","filename":"knizni_sbirky.h5ap","name":"Knižní Sbírky","version":"1.8","iconText":"📓","desc":"Tvorba přehledu knižních sbírek."},{"id":"app_1790157287458_9avvp","filename":"nastroj_pro_upravu_okraju_a_mereni.h5ap","name":"Pokročilý Editor Obrázků","version":"1.2","iconText":"🖌️","desc":"Nástroj pro editovani Ai za pomoci free modelů (Zoner Ai)"},{"id":"app_1790157515266_7ugfn","filename":"rozdelovac_dlouheho_textu.h5ap","name":"Rozdělení dlouhého textu","version":"1.0","iconText":"✁","desc":"Rozdělení dlouhého textu/kódu na části."},{"id":"app_1790157628177_z3xhu","filename":"tester_dlazdic.h5ap","name":"Tester dlaždic","version":"1.0","iconText":"🧩","desc":"Tester dlaždic / opakování textury"},{"id":"app_1790157762218_wqk51","filename":"offline_html_generator.h5ap","name":"HTML Offline Generátor","version":"1.3","iconText":"📦","desc":"HTML Offline Generátor"},{"id":"app_1790157893035_lpiwk","filename":"measurecad.h5ap","name":"MeasureCAD","version":"1.4","iconText":"📐","desc":"MeasureCAD"},{"id":"app_1790158001071_65r3t","filename":"kombikalk.h5ap","name":"KombiKalk","version":"1.0","iconText":"🧮","desc":"KombiKalk slouží ke skládání kombinací čísel do určitého součtu."},{"id":"app_1790158441977_hg8mf","filename":"karticky_jp.h5ap","name":"Kartičky","version":"2.0","iconText":"🧠","desc":"Kartičky"},{"id":"app_1790158448314_zb4jp","filename":"anglictina_kartickovy_atelier.h5ap","name":"Angličtina: Kartičkový Systém","version":"1.0","iconText":"📇","desc":"Angličtina: Kartičkový Systém"},{"id":"app_1790158653961_szrn0","filename":"kalkulacka_prevodu_jednotek.h5ap","name":"Kalkulačka převodů jednotek","version":"1.0","iconText":"🔄","desc":"Kalkulačka převodů jednotek"},{"id":"app_1790158778468_85w54","filename":"PaperScan.h5ap","name":"PaperScan","version":"1.6","iconText":"📷","desc":"PaperScan"},{"id":"app_1790159003494_c2137","filename":"dirscribe_viewer.h5ap","name":"DirScribe - Viewer","version":"1.0","iconText":"📁","desc":"DirScribe - Viewer"},{"id":"app_1790159335151_rrtyt","filename":"h5_photobook_generator.h5ap","name":"H5 PhotoBook Generato","version":"2.7","iconText":"📖","desc":"H5 PhotoBook Generator pro tvorbu foto knih."}];
+
+        // Logika přepínání témat
+        const themeSelect = document.getElementById('theme-select');
+        
+        // Zkusíme načíst uložené téma
+        const savedTheme = localStorage.getItem('catalog-h5-theme');
+        if (savedTheme) {
+            document.body.className = savedTheme;
+            themeSelect.value = savedTheme;
+        }
+
+        themeSelect.addEventListener('change', (e) => {
+            const selected = e.target.value;
+            document.body.className = selected;
+            localStorage.setItem('catalog-h5-theme', selected);
+        });
+
+        // Logika vykreslení katalogu a řazení
+        const catalog = document.getElementById('catalog');
+        const sortSelect = document.getElementById('sort-select');
+
+        function renderCatalog(sortMode) {
+            catalog.innerHTML = '';
+            
+            let sortedApps = [...apps];
+            if (sortMode === 'az') {
+                sortedApps.sort((a, b) => a.name.localeCompare(b.name));
+            } else if (sortMode === 'za') {
+                sortedApps.sort((a, b) => b.name.localeCompare(a.name));
+            }
+
+            sortedApps.forEach((app) => {
+                const card = document.createElement('div');
+                card.className = 'app-card';
+                
+                const verText = app.version ? app.version : '1.0';
+                
+                card.innerHTML = 
+                    '<div class="icon">' + app.iconText + '</div>' +
+                    '<div class="info">' +
+                        '<div class="title-row">' +
+                            '<div class="title">' + app.name + '</div>' +
+                            '<div class="version">' + verText + '</div>' +
+                        '</div>' +
+                        '<div class="desc">' + app.desc + '</div>' +
+                    '</div>' +
+                    '<div class="actions">' +
+                        '<button class="action-btn" id="btn-inst-' + app.id + '">Instalovat do OS</button>' +
+                        '<button class="action-btn" id="btn-dl-' + app.id + '">Stáhnout (.html)</button>' +
+                    '</div>';
+                
+                catalog.appendChild(card);
+
+                // Logika Instalace (Dynamic fetch .h5ap souboru)
+                document.getElementById('btn-inst-' + app.id).addEventListener('click', async (e) => {
+                    const btn = e.target;
+                    if(btn.classList.contains('done')) return;
+                    
+                    const originalText = btn.textContent;
+                    btn.textContent = '...';
+                    
+                    try {
+                        const response = await fetch('./' + app.filename);
+                        if (!response.ok) throw new Error('404');
+                        const codeText = await response.text();
+                        
+                        window.parent.postMessage({
+                            type: 'INSTALL_H5AP',
+                            payload: { 
+                                name: app.name + (app.filename.endsWith('.h5ap') ? '.h5ap' : ''), 
+                                iconText: app.iconText, 
+                                code: codeText 
+                            } 
+                        }, '*');
+                        
+                        btn.textContent = 'OK';
+                        btn.classList.add('done');
+                    } catch(err) {
+                        alert('Chyba komunikace. Ujistěte se, že soubor ' + app.filename + ' je nahrán na serveru vedle index.html');
+                        btn.textContent = 'ERR';
+                        setTimeout(() => { btn.textContent = originalText; }, 2000);
+                    }
+                });
+
+                // Logika Stažení
+                document.getElementById('btn-dl-' + app.id).addEventListener('click', async (e) => {
+                    const btn = e.target;
+                    const originalText = btn.textContent;
+                    btn.textContent = '...';
+                    
+                    try {
+                        const response = await fetch('./' + app.filename);
+                        if (!response.ok) throw new Error('404');
+                        const codeText = await response.text();
+                        
+                        const blob = new Blob([codeText], { type: 'text/html' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        
+                        let safeName = app.filename;
+                        if(safeName.toLowerCase().endsWith('.h5ap')) {
+                            safeName = safeName.substring(0, safeName.length - 5) + '.html';
+                        } else if (!safeName.toLowerCase().endsWith('.html') && !safeName.toLowerCase().endsWith('.htm')) {
+                            safeName += '.html';
+                        }
+                        
+                        a.download = safeName;
+                        document.body.appendChild(a);
+                        a.click();
+                        
+                        URL.revokeObjectURL(url);
+                        document.body.removeChild(a);
+                        btn.textContent = originalText;
+                    } catch(err) {
+                        alert('Chyba komunikace: ' + err.message);
+                        btn.textContent = 'ERR';
+                        setTimeout(() => { btn.textContent = originalText; }, 2000);
+                    }
+                });
+            });
+        }
+
+        // Event listener pro řazení
+        sortSelect.addEventListener('change', (e) => {
+            renderCatalog(e.target.value);
+        });
+
+        // Prvotní vykreslení
+        renderCatalog('default');
+                </script>
+</body>
+</html>

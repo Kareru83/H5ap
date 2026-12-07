@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>H5 Bocore Reader v3.1</title>
+    
+    <!-- Tailwind pro moderní vzhled a rozvržení -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- JSZip pro rozbalování .cbz a .zip souborů přímo v prohlížeči -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #000;
+            color: #f8fafc;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .top-bar {
+            height: 60px;
+            background-color: #1e293b;
+            border-bottom: 1px solid #334155;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 1rem;
+            z-index: 100;
+            flex-shrink: 0;
+            transition: margin-top 0.3s ease;
+        }
+
+        .is-fullscreen .top-bar {
+            margin-top: -60px;
+        }
+
+        .viewer-layout {
+            display: flex;
+            flex-grow: 1;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .tool-panel {
+            background-color: rgba(30, 41, 59, 0.9);
+            backdrop-filter: blur(10px);
+            border: 1px solid #334155;
+            display: flex;
+            gap: 0.4rem;
+            padding: 0.5rem;
+            z-index: 90;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+        }
+
+        .pos-top .tool-panel { width: 100%; flex-direction: row; justify-content: center; border-width: 0 0 1px 0; }
+        .pos-bottom .tool-panel { width: 100%; flex-direction: row; justify-content: center; border-width: 1px 0 0 0; }
+        .pos-left .tool-panel { height: 100%; width: auto; flex-direction: column; justify-content: center; border-width: 0 1px 0 0; }
+        .pos-right .tool-panel { height: 100%; width: auto; flex-direction: column; justify-content: center; border-width: 0 0 0 1px; }
+
+        .pos-top { flex-direction: column; }
+        .pos-bottom { flex-direction: column-reverse; }
+        .pos-left { flex-direction: row; }
+        .pos-right { flex-direction: row-reverse; }
+
+        .image-container {
+            flex-grow: 1;
+            background-color: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        #comic-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-y: auto;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-gutter: stable;
+        }
+
+        .comic-page {
+            display: block;
+            object-fit: contain;
+            margin: 0;
+            padding: 0;
+        }
+
+        .vertical-mode { 
+            display: block;
+            width: 100%;
+        }
+        
+        .vertical-mode .comic-page { 
+            max-height: none !important; 
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        #comic-container::-webkit-scrollbar { width: 12px; height: 12px; }
+        #comic-container::-webkit-scrollbar-track { background: #000; }
+        #comic-container::-webkit-scrollbar-thumb { background: #334155; border-radius: 6px; border: 3px solid #000; }
+        #comic-container::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+        .btn-icon {
+            @apply p-2 rounded-lg transition-all active:scale-95 flex flex-col items-center justify-center;
+            background-color: #334155;
+            min-width: 44px;
+            min-height: 44px;
+        }
+        .btn-icon:hover { background-color: #475569; }
+        .btn-active { @apply bg-blue-600 text-white !important; }
+
+        .nav-group {
+            display: flex;
+            align-items: center;
+            background-color: #1e293b;
+            border-radius: 0.5rem;
+            padding: 2px;
+            gap: 2px;
+        }
+        .pos-left .nav-group, .pos-right .nav-group { flex-direction: column; }
+
+        .modal {
+            position: fixed;
+            inset: 0;
+            background-color: rgba(0, 0, 0, 0.9);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+            padding: 1rem;
+        }
+
+        /* Aktivní stav při Drag&Drop */
+        .drag-active {
+            @apply border-blue-500 bg-slate-800/60 scale-105;
+        }
+    </style>
+</head>
+<body id="body-main" class="pos-top">
+
+    <div id="welcome-screen" class="fixed inset-0 z-[150] flex flex-col items-center justify-center bg-[#0f172a] transition-opacity duration-300">
+        <div class="absolute top-0 left-0 w-full h-[60px] flex items-center px-4">
+            <h1 class="font-bold text-slate-200 text-lg">BoCoRe</h1>
+        </div>
+
+        <div class="text-center mb-10">
+            <h1 id="welcome-title" class="text-5xl font-bold text-blue-500 mb-3 tracking-tight">BoCoRe</h1>
+            <p class="text-slate-400 text-sm font-medium">Univerzální čtečka Knih & Komiksů</p>
+        </div>
+
+        <div id="drop-zone" class="border-2 border-dashed border-slate-600 rounded-2xl p-12 bg-slate-800/30 flex flex-col items-center justify-center gap-4 transition-all duration-200 min-w-[400px] max-w-[90vw]">
+            <div class="text-5xl mb-2 drop-shadow-lg">📁</div>
+            <p id="drop-zone-text" class="text-slate-100 font-medium text-lg">Přetáhněte soubor sem</p>
+            <p class="text-slate-400 text-xs mt-1">Podporované formáty: .cbz, .zip a složky s obrázky</p>
+            
+            <div class="flex gap-4 mt-5">
+                <button id="browse-btn" class="bg-blue-600 hover:bg-blue-500 text-white font-medium py-2.5 px-6 rounded-full transition-colors shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-400 focus:ring-offset-2 focus:ring-offset-[#0f172a]">
+                    Vybrat soubory
+                </button>
+                <button id="browse-folder-btn" class="bg-slate-700 hover:bg-slate-600 text-white font-medium py-2.5 px-6 rounded-full transition-colors shadow-lg focus:outline-none focus:ring-2 focus:ring-slate-400 focus:ring-offset-2 focus:ring-offset-[#0f172a]">
+                    Vybrat složku
+                </button>
+            </div>
+
+            <!-- Input pro soubory i složky -->
+            <input type="file" id="file-input" accept=".cbz,.zip,.epub,image/*" multiple class="hidden">
+            <input type="file" id="folder-input" webkitdirectory directory class="hidden">
+        </div>
+    </div>
+
+    <header id="main-header" class="top-bar hidden">
+        <h1 class="font-bold text-blue-400 text-lg">BoCoRe</h1>
+        <button id="header-open-btn" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg cursor-pointer text-sm font-bold flex items-center gap-2">
+            <span>Zavřít knihu</span> ❌
+        </button>
+    </header>
+
+    <div id="layout-root" class="viewer-layout pos-top">
+        <nav id="dynamic-panel" class="tool-panel hidden">
+            <div class="nav-group">
+                <button id="prev-btn" class="p-2 text-xl hover:text-blue-400">←</button>
+                <button id="page-info-btn" class="text-[10px] font-bold px-2 min-w-[60px] text-center hover:bg-blue-900/50 rounded transition-colors" title="Otevřít seznam souborů">1 z 1</button>
+                <button id="next-btn" class="p-2 text-xl hover:text-blue-400">→</button>
+            </div>
+
+            <button id="fullscreen-btn" class="btn-icon" title="Celá obrazovka"><span>🖥️</span></button>
+            <button id="view-mode-cycle-btn" class="btn-icon" title="Režim zobrazení"><span id="view-mode-icon">📄</span></button>
+            <button id="direction-btn" class="btn-icon hidden" title="Směr čtení"><span class="text-[10px] font-bold">LTR</span></button>
+            <button id="fit-mode-btn" class="btn-icon" title="Přizpůsobení velikosti"><span>🎯</span></button>
+            <button id="save-btn" class="btn-icon bg-green-700/50 hover:bg-green-600" title="Uložit stránku"><span>💾</span></button>
+            <button id="layout-cycle-btn" class="btn-icon" title="Změnit pozici panelu"><span>🔄</span></button>
+        </nav>
+
+        <main class="image-container" id="main-viewer">
+            <div id="comic-container" tabindex="0">
+                <div id="comic-wrapper" class="relative flex justify-center items-center w-full h-full hidden">
+                    <img id="page-1" src="" class="comic-page">
+                    <img id="page-2" src="" class="comic-page hidden">
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div id="archive-modal" class="modal">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[80vh] flex flex-col overflow-hidden shadow-2xl">
+            <div class="p-4 border-b border-slate-800 flex justify-between items-center">
+                <h2 class="font-bold text-slate-200">Seznam stránek</h2>
+                <button id="close-archive" class="text-2xl text-slate-400 hover:text-red-400">×</button>
+            </div>
+            <div id="file-list" class="flex-grow overflow-y-auto p-2 space-y-1 text-slate-300"></div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const state = {
+                pages: [],
+                fileNames: [],
+                currentIndex: 0,
+                viewMode: 0, // 0: single, 1: double, 2: vertical
+                isRTL: false,
+                fitMode: 0,
+                positions: ['pos-top', 'pos-left', 'pos-bottom', 'pos-right'],
+                posIdx: 0
+            };
+
+            const dom = {
+                bodyMain: document.getElementById('body-main'),
+                layoutRoot: document.getElementById('layout-root'),
+                fileInput: document.getElementById('file-input'),
+                folderInput: document.getElementById('folder-input'),
+                browseBtn: document.getElementById('browse-btn'),
+                browseFolderBtn: document.getElementById('browse-folder-btn'),
+                welcomeScreen: document.getElementById('welcome-screen'),
+                dropZone: document.getElementById('drop-zone'),
+                dropZoneText: document.getElementById('drop-zone-text'),
+                mainHeader: document.getElementById('main-header'),
+                headerOpenBtn: document.getElementById('header-open-btn'),
+                
+                comicWrapper: document.getElementById('comic-wrapper'),
+                comicContainer: document.getElementById('comic-container'),
+                page1: document.getElementById('page-1'),
+                page2: document.getElementById('page-2'),
+                pageInfo: document.getElementById('page-info-btn'),
+                dynamicPanel: document.getElementById('dynamic-panel'),
+                fileList: document.getElementById('file-list'),
+                archiveModal: document.getElementById('archive-modal'),
+                viewIcon: document.getElementById('view-mode-icon'),
+                directionBtn: document.getElementById('direction-btn'),
+                fitIcon: document.getElementById('fit-mode-btn').querySelector('span'),
+                mainViewer: document.getElementById('main-viewer')
+            };
+
+            // Zamezení nativního chování prohlížeče při přetahování
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                window.addEventListener(eventName, (e) => e.preventDefault(), false);
+            });
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                window.addEventListener(eventName, () => {
+                    if (!dom.welcomeScreen.classList.contains('hidden')) {
+                        dom.dropZone.classList.add('drag-active');
+                    }
+                }, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                window.addEventListener(eventName, (e) => {
+                    if (eventName === 'drop' || e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight) {
+                        dom.dropZone.classList.remove('drag-active');
+                    }
+                }, false);
+            });
+
+            // Samotná reakce na puštění SOUBORU
+            window.addEventListener('drop', async (e) => {
+                e.preventDefault();
+                dom.dropZone.classList.remove('drag-active');
+                
+                const dt = e.dataTransfer;
+                if (!dt.files || dt.files.length === 0) return;
+
+                const files = Array.from(dt.files);
+                
+                resetViewer();
+                setLoadingState('Zpracovávám položky...');
+
+                try {
+                    // Pokud je to jen jeden soubor a není to obrázek (.cbz nebo .zip)
+                    if (files.length === 1 && !/\.(jpg|jpeg|png|gif|webp)$/i.test(files[0].name)) {
+                        await handleFile(files[0]);
+                        return;
+                    }
+
+                    // Vyfiltrujeme obrázky
+                    const imageFiles = files.filter(f => /\.(jpg|jpeg|png|gif|webp)$/i.test(f.name))
+                                            .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+
+                    if (imageFiles.length > 0) {
+                        state.fileNames = imageFiles.map(f => f.name);
+                        state.pages = imageFiles.map(f => URL.createObjectURL(f));
+                        initViewer();
+                    } else {
+                        resetLoadingState('Nenalezeny žádné podporované soubory.');
+                    }
+                } catch (err) {
+                    console.error(err);
+                    resetLoadingState('Při zpracování došlo k chybě.');
+                }
+            }, false);
+
+            dom.browseBtn.onclick = () => dom.fileInput.click();
+            dom.browseFolderBtn.onclick = () => dom.folderInput.click();
+
+            const handleInputFiles = (e) => {
+                if (e.target.files.length > 0) {
+                    const files = Array.from(e.target.files);
+                    resetViewer();
+                    
+                    if (files.length === 1 && !/\.(jpg|jpeg|png|gif|webp)$/i.test(files[0].name)) {
+                        handleFile(files[0]);
+                    } else {
+                        const imageFiles = files.filter(f => /\.(jpg|jpeg|png|gif|webp)$/i.test(f.name))
+                                                .sort((a, b) => {
+                                                    const pathA = a.webkitRelativePath || a.name;
+                                                    const pathB = b.webkitRelativePath || b.name;
+                                                    return pathA.localeCompare(pathB, undefined, { numeric: true });
+                                                });
+                        if (imageFiles.length > 0) {
+                            state.fileNames = imageFiles.map(f => f.webkitRelativePath || f.name);
+                            state.pages = imageFiles.map(f => URL.createObjectURL(f));
+                            initViewer();
+                        } else if (files.length === 1) {
+                            handleFile(files[0]);
+                        } else {
+                            resetLoadingState('Nevybrány žádné podporované obrázky.');
+                        }
+                    }
+                }
+            };
+
+            dom.fileInput.onchange = handleInputFiles;
+            dom.folderInput.onchange = handleInputFiles;
+
+            async function handleFile(file) {
+                if (!file) return;
+                const ext = file.name.split('.').pop().toLowerCase();
+
+                if (ext === 'cbz' || ext === 'zip') {
+                    setLoadingState('Rozbaluji archiv...');
+                    try {
+                        const jszip = new JSZip();
+                        const zip = await jszip.loadAsync(file);
+                        
+                        const files = Object.keys(zip.files)
+                            .filter(fn => !zip.files[fn].dir && /\.(jpg|jpeg|png|gif|webp)$/i.test(fn))
+                            .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+
+                        if(files.length === 0) {
+                            resetLoadingState('Žádné obrázky v archivu.');
+                            return;
+                        }
+
+                        state.fileNames = files;
+                        state.pages = await Promise.all(files.map(async fn => {
+                            const blob = await zip.files[fn].async('blob');
+                            return URL.createObjectURL(blob);
+                        }));
+
+                        initViewer();
+                    } catch (err) {
+                        resetLoadingState('Chyba archivu: ' + err.message);
+                    }
+                } else if (ext === 'epub') {
+                    resetLoadingState('Otevření formátu EPUB v této verzi momentálně nenabízíme.');
+                } else if (file.type.startsWith('image/')) {
+                    state.fileNames = [file.name];
+                    state.pages = [URL.createObjectURL(file)];
+                    initViewer();
+                } else {
+                    resetLoadingState('Nepodporovaný formát. Zkuste .cbz, .zip nebo složku s obrázky.');
+                }
+            }
+
+            function setLoadingState(text) {
+                dom.dropZoneText.textContent = text;
+                dom.dropZone.classList.add('animate-pulse');
+                dom.browseBtn.classList.add('hidden');
+                dom.browseFolderBtn.classList.add('hidden');
+            }
+
+            function resetLoadingState(errorMsg = 'Přetáhněte soubor sem') {
+                dom.dropZoneText.textContent = errorMsg;
+                dom.dropZone.classList.remove('animate-pulse');
+                dom.browseBtn.classList.remove('hidden');
+                dom.browseFolderBtn.classList.remove('hidden');
+                
+                if(errorMsg !== 'Přetáhněte soubor sem') {
+                    setTimeout(() => {
+                        dom.dropZoneText.textContent = 'Přetáhněte soubor sem';
+                    }, 4000);
+                }
+            }
+
+            function resetViewer() {
+                state.pages.forEach(url => URL.revokeObjectURL(url));
+                state.pages = [];
+                state.fileNames = [];
+                
+                dom.welcomeScreen.classList.remove('hidden');
+                dom.mainHeader.classList.add('hidden');
+                dom.dynamicPanel.classList.add('hidden');
+                dom.comicWrapper.classList.add('hidden');
+                
+                dom.comicContainer.innerHTML = '<div id="comic-wrapper" class="relative flex justify-center items-center w-full h-full hidden"><img id="page-1" src="" class="comic-page"><img id="page-2" src="" class="comic-page hidden"></div>';
+                dom.comicWrapper = document.getElementById('comic-wrapper');
+                dom.page1 = document.getElementById('page-1');
+                dom.page2 = document.getElementById('page-2');
+                dom.fileInput.value = ''; 
+                dom.folderInput.value = ''; 
+            }
+
+            function initViewer() {
+                state.currentIndex = 0;
+                
+                dom.welcomeScreen.classList.add('hidden');
+                dom.mainHeader.classList.remove('hidden');
+                dom.dynamicPanel.classList.remove('hidden');
+                
+                resetLoadingState();
+                updateDisplay();
+                dom.comicContainer.focus(); 
+            }
+
+            dom.headerOpenBtn.onclick = resetViewer;
+
+            function updateDisplay() {
+                if (state.pages.length === 0) return;
+                
+                if (state.viewMode !== 2) dom.comicContainer.scrollTop = 0;
+
+                if (state.viewMode === 1) {
+                    dom.directionBtn.classList.remove('hidden');
+                } else {
+                    dom.directionBtn.classList.add('hidden');
+                }
+
+                if (state.viewMode === 2) {
+                    dom.comicWrapper.classList.add('hidden');
+                    dom.comicContainer.classList.add('vertical-mode');
+                    
+                    if(dom.comicContainer.querySelectorAll('.comic-page').length !== state.pages.length + 2) {
+                         dom.comicContainer.innerHTML = '';
+                         state.pages.forEach((src, idx) => {
+                            const img = document.createElement('img');
+                            img.src = src;
+                            img.className = 'comic-page';
+                            img.id = `scroll-p-${idx}`;
+                            dom.comicContainer.appendChild(img);
+                            applyFit(img);
+                        });
+                    } else {
+                        dom.comicContainer.querySelectorAll('.comic-page').forEach(applyFit);
+                    }
+                   
+                    dom.pageInfo.textContent = `PÁS (${state.pages.length})`;
+                    dom.viewIcon.textContent = "📜";
+                } else {
+                    dom.comicContainer.classList.remove('vertical-mode');
+                    if(!dom.comicContainer.contains(dom.comicWrapper)) {
+                        dom.comicContainer.innerHTML = '';
+                        dom.comicContainer.appendChild(dom.comicWrapper);
+                    }
+                    dom.comicWrapper.classList.remove('hidden');
+                    
+                    dom.page1.src = state.pages[state.currentIndex];
+                    applyFit(dom.page1);
+
+                    if (state.viewMode === 1 && state.currentIndex + 1 < state.pages.length) {
+                        dom.page2.src = state.pages[state.currentIndex + 1];
+                        dom.page2.classList.remove('hidden');
+                        applyFit(dom.page2);
+                        dom.pageInfo.textContent = `${state.currentIndex + 1}-${state.currentIndex + 2} z ${state.pages.length}`;
+                    } else {
+                        dom.page2.classList.add('hidden');
+                        dom.pageInfo.textContent = `${state.currentIndex + 1} z ${state.pages.length}`;
+                    }
+                    dom.comicWrapper.style.flexDirection = state.isRTL ? 'row-reverse' : 'row';
+                    dom.viewIcon.textContent = state.viewMode === 1 ? "📖" : "📄";
+                }
+
+                if (state.fitMode === 2 || state.viewMode === 2) {
+                    dom.comicWrapper.style.alignItems = 'flex-start';
+                } else {
+                    dom.comicWrapper.style.alignItems = 'center';
+                }
+            }
+
+            function applyFit(img) {
+                img.style.width = 'auto';
+                img.style.height = 'auto';
+                img.style.maxWidth = '100%';
+                img.style.maxHeight = '100%';
+                
+                if (state.fitMode === 0) {
+                    img.style.maxWidth = 'none';
+                    img.style.maxHeight = 'none';
+                    dom.fitIcon.textContent = "🎯";
+                } else if (state.fitMode === 1) {
+                    img.style.maxWidth = '100%';
+                    img.style.maxHeight = '100%';
+                    dom.fitIcon.textContent = "⛶";
+                } else if (state.fitMode === 2) {
+                    img.style.width = '100%';
+                    img.style.maxWidth = '100%';
+                    img.style.height = 'auto';
+                    img.style.maxHeight = 'none';
+                    dom.fitIcon.textContent = "↔︎";
+                } else if (state.fitMode === 3) {
+                    img.style.height = '100%';
+                    img.style.maxHeight = '100%';
+                    img.style.width = 'auto';
+                    img.style.maxWidth = 'none';
+                    dom.fitIcon.textContent = "↕︎";
+                }
+            }
+
+            const next = () => { 
+                const s = (state.viewMode === 1) ? 2 : 1; 
+                if (state.currentIndex + s < state.pages.length) { state.currentIndex += s; updateDisplay(); }
+            };
+            const prev = () => { 
+                const s = (state.viewMode === 1) ? 2 : 1; 
+                if (state.currentIndex - s >= 0) { state.currentIndex -= s; updateDisplay(); }
+            };
+
+            document.getElementById('next-btn').onclick = () => state.isRTL ? prev() : next();
+            document.getElementById('prev-btn').onclick = () => state.isRTL ? next() : prev();
+            
+            dom.mainViewer.addEventListener('click', (e) => {
+                if (e.target.closest('.tool-panel') || e.target.closest('#main-header')) return;
+                if (e.target === dom.comicContainer && e.clientX > dom.comicContainer.clientWidth) return;
+
+                const rect = dom.mainViewer.getBoundingClientRect();
+                const clickX = e.clientX - rect.left;
+                const width = rect.width;
+                
+                if (clickX < width * 0.4) {
+                    state.isRTL ? next() : prev();
+                } else if (clickX > width * 0.6) {
+                    state.isRTL ? prev() : next();
+                } else {
+                    dom.dynamicPanel.classList.toggle('hidden');
+                    dom.mainHeader.classList.toggle('hidden');
+                }
+            });
+
+            window.addEventListener('wheel', (e) => {
+                if (state.pages.length === 0) return;
+                if (dom.archiveModal.style.display === 'flex') return;
+
+                if (state.viewMode === 2) {
+                    dom.comicContainer.scrollTop += e.deltaY;
+                    return;
+                }
+
+                const canScrollDown = dom.comicContainer.scrollHeight > dom.comicContainer.clientHeight + dom.comicContainer.scrollTop + 10;
+                const canScrollUp = dom.comicContainer.scrollTop > 10;
+
+                if (e.deltaY > 0) { 
+                    if (!canScrollDown) {
+                        e.preventDefault();
+                        state.isRTL ? prev() : next();
+                    } else {
+                        dom.comicContainer.scrollTop += e.deltaY;
+                    }
+                } else if (e.deltaY < 0) {
+                    if (!canScrollUp) {
+                        e.preventDefault();
+                        state.isRTL ? next() : prev();
+                    } else {
+                        dom.comicContainer.scrollTop += e.deltaY;
+                    }
+                }
+            }, { passive: false });
+
+            document.addEventListener('keydown', (e) => {
+                if (state.pages.length === 0) return;
+                
+                switch(e.key) {
+                    case 'ArrowRight': state.isRTL ? prev() : next(); break;
+                    case 'ArrowLeft': state.isRTL ? next() : prev(); break;
+                    case 'ArrowUp': dom.comicContainer.scrollBy(0, -100); break;
+                    case 'ArrowDown': dom.comicContainer.scrollBy(0, 100); break;
+                    case 'PageUp': prev(); break;
+                    case 'PageDown': next(); break;
+                    case 'f': document.getElementById('fullscreen-btn').click(); break;
+                    case 'm': document.getElementById('view-mode-cycle-btn').click(); break;
+                }
+            });
+
+            document.getElementById('layout-cycle-btn').onclick = () => {
+                dom.layoutRoot.classList.remove(state.positions[state.posIdx]);
+                state.posIdx = (state.posIdx + 1) % state.positions.length;
+                dom.layoutRoot.classList.add(state.positions[state.posIdx]);
+                
+                const prevBtn = document.getElementById('prev-btn');
+                const nextBtn = document.getElementById('next-btn');
+                const isVerticalPanel = state.positions[state.posIdx].includes('left') || state.positions[state.posIdx].includes('right');
+                
+                prevBtn.textContent = isVerticalPanel ? '↑' : '←';
+                nextBtn.textContent = isVerticalPanel ? '↓' : '→';
+                updateDisplay(); 
+            };
+
+            dom.pageInfo.onclick = () => {
+                dom.fileList.innerHTML = '';
+                state.fileNames.forEach((name, i) => {
+                    const row = document.createElement('div');
+                    row.className = `p-3 rounded-lg cursor-pointer text-sm font-mono truncate ${i === state.currentIndex ? 'bg-blue-600/30 border border-blue-500' : 'hover:bg-slate-800'}`;
+                    row.textContent = `${i + 1}. ${name}`;
+                    row.onclick = () => {
+                        state.currentIndex = i;
+                        updateDisplay();
+                        dom.archiveModal.style.display = 'none';
+                        if(state.viewMode === 2) document.getElementById(`scroll-p-${i}`)?.scrollIntoView();
+                    };
+                    dom.fileList.appendChild(row);
+                });
+                dom.archiveModal.style.display = 'flex';
+            };
+            document.getElementById('close-archive').onclick = () => dom.archiveModal.style.display = 'none';
+
+            document.getElementById('view-mode-cycle-btn').onclick = () => {
+                state.viewMode = (state.viewMode + 1) % 3;
+                updateDisplay();
+            };
+
+            document.getElementById('direction-btn').onclick = (e) => {
+                state.isRTL = !state.isRTL;
+                e.currentTarget.querySelector('span').textContent = state.isRTL ? "RTL" : "LTR";
+                e.currentTarget.classList.toggle('btn-active', state.isRTL);
+                updateDisplay();
+            };
+
+            document.getElementById('fit-mode-btn').onclick = () => {
+                state.fitMode = (state.fitMode + 1) % 4;
+                updateDisplay();
+            };
+
+            document.getElementById('fullscreen-btn').onclick = () => {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(() => {});
+                } else {
+                    document.exitFullscreen();
+                }
+            };
+
+            document.getElementById('save-btn').onclick = () => {
+                if (state.pages.length === 0) return;
+                const a = document.createElement('a');
+                a.href = state.pages[state.currentIndex];
+                a.download = state.fileNames[state.currentIndex] || 'page.png';
+                a.click();
+            };
+            
+            document.addEventListener('fullscreenchange', () => {
+                if (document.fullscreenElement) {
+                    dom.bodyMain.classList.add('is-fullscreen');
+                } else {
+                    dom.bodyMain.classList.remove('is-fullscreen');
+                }
+            });
+        });
+    </script>
+</body>
+</html>

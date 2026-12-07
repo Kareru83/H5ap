@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Rozdělení dlouhého textu/kódu na části</title>
+  <style>
+    :root{
+      --bg:#0b1220; --card:#121a2b; --ink:#e8eefc; --muted:#9fb0d1; --accent:#5ea1ff; --accent-2:#7cddff; --danger:#ff6171;
+      --radius:16px;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,\"Noto Sans\",\"Helvetica Neue\",Arial,\"Apple Color Emoji\",\"Segoe UI Emoji\";background:var(--bg);color:var(--ink)}
+    header{padding:24px 20px}
+    .wrap{max-width:1100px;margin:0 auto;padding:0 20px 40px}
+    .grid{display:grid;gap:16px}
+    .two{grid-template-columns:1.2fr .8fr}
+    .card{background:var(--card);border:1px solid rgba(255,255,255,.06);border-radius:var(--radius);box-shadow:0 10px 30px rgba(0,0,0,.25)}
+    .card h2{margin:0 0 8px;font-size:18px}
+    .card .head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.07)}
+    .card .body{padding:16px}
+    label{font-size:12px;color:var(--muted);display:block;margin-bottom:6px}
+    textarea, input, select{width:100%;background:#0c1424;border:1px solid rgba(255,255,255,.08);color:var(--ink);border-radius:12px;padding:10px 12px;font:inherit}
+    textarea{min-height:280px;resize:vertical}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .btns{display:flex;flex-wrap:wrap;gap:10px}
+    button{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#041026;border:none;border-radius:999px;padding:10px 14px;font-weight:600;cursor:pointer}
+    button.ghost{background:transparent;color:var(--ink);border:1px solid rgba(255,255,255,.16)}
+    button.danger{background:linear-gradient(135deg,#ff6b6b,#ff9aa2);color:#2e0006}
+    .small{font-size:12px;color:var(--muted)}
+    .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace}
+    .out{display:grid;gap:14px}
+    .chunk{background:#0c1424;border:1px dashed rgba(255,255,255,.12);padding:14px;border-radius:14px}
+    .chunk pre{white-space:pre-wrap;word-break:break-word;margin:0}
+    .chunk .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+    .pill{font-size:12px;background:rgba(94,161,255,.2);border:1px solid rgba(94,161,255,.35);padding:4px 8px;border-radius:999px}
+    .muted{color:var(--muted)}
+    .kbd{font-family:ui-monospace,Consolas,monospace;background:#0b1220;border:1px solid rgba(255,255,255,.12);padding:2px 6px;border-radius:6px}
+    .footer{padding:16px 0 0;color:var(--muted);font-size:12px}
+    .hint{font-size:12px;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <header class="wrap">
+    <h1 style="margin:0 0 8px;font-size:28px;letter-spacing:.3px">Rozdělovač dlouhého textu/kódu</h1>
+    <div class="small">Vlož sem jak dlouhý text/kód chceš a nástroj ho rozseká na očíslované části „Část i/X“ s koncovými značkami.
+      Snadno je zkopíruješ po jedné nebo všechny najednou.</div>
+  </header>
+  <main class="wrap grid two">
+    <section class="card">
+      <div class="head"><h2>Vstup</h2><button class="ghost" id="demoBtn">Vložit demo</button></div>
+      <div class="body grid" style="gap:12px">
+        <label for="input">Vložený obsah (text/kód)</label>
+        <textarea id="input" class="mono" placeholder="Sem vlož svůj dlouhý text nebo kód…"></textarea>
+        <div class="row">
+          <div>
+            <label for="mode">Způsob dělení</label>
+            <select id="mode">
+              <option value="chars">Podle počtu znaků</option>
+              <option value="lines">Podle počtu řádků</option>
+              <option value="paragraphs">Podle odstavců (prázdný řádek)</option>
+            </select>
+          </div>
+          <div>
+            <label for="size">Cílová velikost části (<span id="sizeLabel">znaků</span>)</label>
+            <input id="size" type="number" min="100" step="50" value="6000" />
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label for="maxParts">Max. počet částí (volitelné)</label>
+            <input id="maxParts" type="number" min="1" placeholder="nechat prázdné" />
+          </div>
+          <div>
+            <label for="prefix">Vlastní prefix (před obsahem každé části)</label>
+            <input id="prefix" type="text" class="mono" placeholder="např. // --- ZAČÁTEK BLOKU ---" />
+          </div>
+        </div>
+        <div>
+          <label for="suffix">Vlastní suffix (za obsahem každé části)</label>
+          <input id="suffix" type="text" class="mono" placeholder="např. // --- KONEC BLOKU ---" />
+        </div>
+        <div class="btns">
+          <button id="splitBtn">Rozdělit</button>
+          <button class="ghost" id="clearBtn">Vymazat</button>
+        </div>
+        <div class="hint">Tip: Pro bezpečné vložení do chatu doporučuji 5–10 tisíc znaků na část. Kopírování: <span class="kbd">Ctrl</span> + <span class="kbd">C</span>.</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="head"><h2>Výstup</h2>
+        <div class="btns">
+          <button id="copyAllBtn" class="ghost">Kopírovat všechny části</button>
+          <button id="downloadBtn" class="ghost">Stáhnout jako .txt</button>
+        </div>
+      </div>
+      <div class="body">
+        <div id="stats" class="small muted">Zatím nic k zobrazení.</div>
+        <div id="output" class="out" aria-live="polite"></div>
+        <div class="footer">Formát: <span class="kbd">Část i/X:</span> … <span class="kbd">--- KONEC části i/X ---</span></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const $ = (sel) => document.querySelector(sel);
+    const input = $('#input');
+    const mode = $('#mode');
+    const size = $('#size');
+    const sizeLabel = $('#sizeLabel');
+    const prefix = $('#prefix');
+    const suffix = $('#suffix');
+    const maxParts = $('#maxParts');
+    const out = $('#output');
+    const stats = $('#stats');
+
+    function chunkByChars(text, n){
+      const chunks = [];
+      for(let i=0;i<text.length;i+=n){
+        chunks.push(text.slice(i, i+n));
+      }
+      return chunks;
+    }
+    function chunkByLines(text, n){
+      const lines = text.split(/\r?\n/);
+      const chunks = [];
+      for(let i=0;i<lines.length;i+=n){
+        chunks.push(lines.slice(i, i+n).join('\n'));
+      }
+      return chunks;
+    }
+    function chunkByParagraphs(text, n){
+      const paras = text.split(/\n\s*\n/);
+      const chunks = [];
+      for(let i=0;i<paras.length;i+=n){
+        chunks.push(paras.slice(i, i+n).join('\n\n'));
+      }
+      return chunks;
+    }
+
+    function split(){
+      const raw = input.value || '';
+      if(!raw.trim()){
+        out.innerHTML = '';
+        stats.textContent = 'Nejprve vlož obsah.';
+        return;
+      }
+      const m = mode.value;
+      let n = parseInt(size.value,10);
+      if(!Number.isFinite(n) || n <= 0){ n = 6000; size.value = 6000; }
+
+      let chunks;
+      if(m==='chars') chunks = chunkByChars(raw, n);
+      else if(m==='lines') chunks = chunkByLines(raw, n);
+      else chunks = chunkByParagraphs(raw, Math.max(1, Math.floor(n)));
+
+      const limit = parseInt(maxParts.value,10);
+      if(Number.isFinite(limit) && limit > 0 && chunks.length > limit){
+        chunks = chunks.slice(0, limit);
+      }
+
+      render(chunks);
+    }
+
+    function render(chunks){
+      out.innerHTML = '';
+      const total = chunks.length;
+      chunks.forEach((c, i)=>{
+        const idx = i+1;
+        const wrapPrefix = prefix.value ? prefix.value + '\n' : '';
+        const wrapSuffix = suffix.value ? '\n' + suffix.value : '';
+        const header = `Část ${idx}/${total}:`;
+        const footer = `--- KONEC části ${idx}/${total} ---`;
+        const payload = `${header}\n${wrapPrefix}${c}${wrapSuffix}\n\n${footer}`;
+        const el = document.createElement('div');
+        el.className = 'chunk';
+        el.innerHTML = `
+          <div class="top">
+            <span class="pill">${header}</span>
+            <div class="btns">
+              <button class="ghost" data-copy>📋 Kopírovat</button>
+            </div>
+          </div>
+          <pre class="mono"></pre>
+        `;
+        el.querySelector('pre').textContent = payload;
+        el.querySelector('[data-copy]').addEventListener('click', ()=>copyText(payload));
+        out.appendChild(el);
+      });
+      stats.textContent = `Vygenerováno ${total} částí. Celkem znaků: ${input.value.length}.`;
+    }
+
+    async function copyText(t){
+      try{
+        await navigator.clipboard.writeText(t);
+        toast('Zkopírováno do schránky');
+      }catch(e){
+        fallbackCopy(t);
+      }
+    }
+
+    function fallbackCopy(t){
+      const ta = document.createElement('textarea');
+      ta.value = t; document.body.appendChild(ta); ta.select();
+      try{ document.execCommand('copy'); toast('Zkopírováno'); }
+      catch(e){ alert('Kopírování se nezdařilo. Označ text ručně.'); }
+      finally{ document.body.removeChild(ta); }
+    }
+
+    function copyAll(){
+      const blocks = Array.from(document.querySelectorAll('.chunk pre')).map(p=>p.textContent);
+      if(!blocks.length){ toast('Není co kopírovat.'); return; }
+      copyText(blocks.join('\n\n'));
+    }
+
+    function downloadTxt(){
+      const blocks = Array.from(document.querySelectorAll('.chunk pre')).map(p=>p.textContent);
+      if(!blocks.length){ toast('Není co stahovat.'); return; }
+      const blob = new Blob([blocks.join('\n\n')], {type:'text/plain'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'casti.txt';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function toast(msg){
+      let t = document.querySelector('#toast');
+      if(!t){
+        t = document.createElement('div');
+        t.id = 'toast';
+        t.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#0c1424;border:1px solid rgba(255,255,255,.2);padding:10px 14px;border-radius:999px;box-shadow:0 10px 20px rgba(0,0,0,.25);z-index:9999';
+        document.body.appendChild(t);
+      }
+      t.textContent = msg;
+      t.style.opacity = '1';
+      setTimeout(()=>{ t.style.transition = 'opacity .5s'; t.style.opacity = '0'; }, 1600);
+    }
+
+    // UI bindings
+    $('#splitBtn').addEventListener('click', split);
+    $('#clearBtn').addEventListener('click', ()=>{ input.value=''; out.innerHTML=''; stats.textContent='Vyčištěno.'});
+    $('#copyAllBtn').addEventListener('click', copyAll);
+    $('#downloadBtn').addEventListener('click', downloadTxt);
+
+    mode.addEventListener('change', ()=>{
+      sizeLabel.textContent = mode.value==='lines' ? 'řádků' : (mode.value==='paragraphs' ? 'odstavců' : 'znaků');
+      // Přizpůsob výchozí velikost
+      if(mode.value==='lines'){ size.value = 200; }
+      else if(mode.value==='paragraphs'){ size.value = 8; }
+      else { size.value = 6000; }
+    });
+
+    // Jednoduché demo
+    $('#demoBtn').addEventListener('click', ()=>{
+      const sample = Array.from({length:30}, (_,i)=>`Řádek ${i+1}: Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.`).join('\n');
+      input.value = sample + '\n\n' + sample + '\n\n' + sample;
+      mode.value = 'chars'; size.value = 6000; prefix.value=''; suffix.value='--- KONEC BLOKU ---';
+      split();
+    });
+  </script>
+</body>
+</html>

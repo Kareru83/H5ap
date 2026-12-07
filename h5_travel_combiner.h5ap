@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>H5 Travel Combiner v1.9</title>
+    <!-- Knihovny pro export do PDF a JPG -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    
+    <style>
+        :root {
+            --bg-color: #f4f4f9;
+            --card-bg: #ffffff;
+            --primary: #2c3e50;
+            --accent: #e74c3c;
+            --text: #333;
+            --border-radius: 8px;
+            --edit-color: #f39c12;
+        }
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background: var(--bg-color); 
+            color: var(--text); 
+            padding: 20px; 
+            margin: 0;
+        }
+        
+        .top-actions {
+            max-width: 1200px;
+            margin: 0 auto 20px auto;
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .container { 
+            display: grid; 
+            grid-template-columns: 1fr 2fr; 
+            gap: 20px; 
+            max-width: 1200px; 
+            margin: auto; 
+        }
+
+        @media (max-width: 768px) {
+            .container { grid-template-columns: 1fr; }
+        }
+
+        .panel { 
+            background: var(--card-bg); 
+            padding: 20px; 
+            border-radius: var(--border-radius); 
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05); 
+            transition: all 0.3s ease;
+        }
+
+        .panel.edit-mode {
+            border: 2px solid var(--edit-color);
+            box-shadow: 0 0 15px rgba(243, 156, 18, 0.2);
+        }
+
+        h2 { 
+            margin-top: 0; 
+            color: var(--primary); 
+            border-bottom: 2px solid var(--primary); 
+            padding-bottom: 5px; 
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; font-size: 0.9em; font-weight: 600; margin-bottom: 5px; color: #555; }
+        .form-group input[type="text"], 
+        .form-group input[type="number"], 
+        .form-group input[type="datetime-local"], 
+        .form-group select, 
+        .form-group textarea { 
+            width: 100%; 
+            padding: 10px; 
+            border: 1px solid #dcdde1; 
+            border-radius: 6px; 
+            box-sizing: border-box; 
+            font-family: inherit;
+            transition: border-color 0.2s;
+        }
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+            outline: none;
+            border-color: #3498db;
+        }
+        .form-group textarea { resize: vertical; min-height: 60px; }
+        .checkbox-label { display: flex !important; align-items: center; gap: 8px; cursor: pointer; }
+        .checkbox-label input { width: auto; }
+        
+        .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+        button { 
+            background: var(--primary); 
+            color: white; 
+            border: none; 
+            padding: 10px 15px; 
+            cursor: pointer; 
+            border-radius: 6px; 
+            font-weight: bold; 
+            transition: 0.2s;
+            display: flex; align-items: center; justify-content: center; gap: 5px;
+        }
+        button:hover { background: #1a252f; transform: translateY(-1px); }
+        button.action-btn { width: 100%; font-size: 1.1em; padding: 12px; margin-top: 10px; background: #27ae60;}
+        button.action-btn:hover { background: #219653; }
+        button.action-btn.edit-btn { background: var(--edit-color); }
+        button.action-btn.edit-btn:hover { background: #d68910; }
+        
+        button.danger-btn { background: #e74c3c; color: white; }
+        button.danger-btn:hover { background: #c0392b; }
+        button.btn-small { padding: 5px 10px; font-size: 0.8em; margin: 2px; }
+        
+        button.icon-btn { background: none; border: 1px solid #ddd; padding: 5px 8px; color: #777; border-radius: 4px;}
+        button.icon-btn:hover { background: #eee; transform: none; }
+        button.icon-btn.active-star { color: #f1c40f; border-color: #f1c40f; background: #fff9e6; }
+        button.icon-btn.active-heart { color: #e74c3c; border-color: #e74c3c; background: #fceceb; }
+
+        .segment { 
+            background: #ecf0f1; 
+            padding: 15px; 
+            margin-bottom: 15px; 
+            border-left: 5px solid var(--accent); 
+            border-radius: var(--border-radius); 
+            transition: all 0.2s;
+        }
+        .segment:hover { box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        
+        .segment-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 10px;
+        }
+        .segment-title { font-size: 1.1em; font-weight: bold; margin-bottom: 5px;}
+        .segment-meta { font-size: 0.85em; color: #555; }
+        .segment-price { font-weight: bold; color: #27ae60; font-size: 1.1em; }
+        
+        .segment-details { display: flex; gap: 10px; margin-bottom: 10px; font-size: 0.9em; background: #fff; padding: 10px; border-radius: 6px; border: 1px dashed #ccc;}
+        .segment-img { max-width: 100px; max-height: 80px; object-fit: cover; border-radius: 4px; cursor: pointer; border: 1px solid #ddd;}
+        
+        .segment-actions { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; justify-content: space-between; border-top: 1px solid #ddd; padding-top: 10px; }
+        .assign-buttons { display: flex; flex-wrap: wrap; gap: 5px; }
+
+        .scenario { 
+            border: 2px solid #bdc3c7; 
+            padding: 15px; 
+            margin-bottom: 20px; 
+            border-radius: var(--border-radius); 
+            background: #fafafa;
+        }
+        .scenario h3 { 
+            margin-top: 0; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center; 
+            padding-bottom: 10px; 
+            border-bottom: 1px solid #eee;
+        }
+        
+        .scenario-item {
+            display: flex; justify-content: space-between; align-items: center;
+            background: #fff; padding: 10px; margin-bottom: 8px; border-radius: 6px;
+            border-left: 4px solid #27ae60; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .scenario-item-info { display: flex; flex-direction: column; }
+        .scenario-item-times { font-size: 0.8em; color: #666; }
+
+        .linked-badge { background: #3498db; color: white; padding: 2px 6px; border-radius: 12px; font-size: 0.7em; margin-left: 5px;}
+
+        #export-container {
+            display: none;
+            width: 800px; /* Fixní šířka pro pěkný formát exportu */
+            background: white;
+            padding: 40px;
+            color: black;
+            /* Zásadní oprava pro PDF: musí být ukotveno vlevo nahoře, 
+               aby html2pdf nepočítal prázdný okraj obrazovky */
+            position: absolute; 
+            top: 0;
+            left: 0;
+            margin: 0;
+        }
+        
+        /* Specifické styly aplikované pouze uvnitř exportu */
+        #export-container .scenario { border-color: #333; break-inside: avoid; margin-bottom: 30px; }
+        #export-container h1 { font-family: sans-serif; color: #2c3e50; border-bottom: 2px solid #2c3e50; padding-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="top-actions">
+    <h1 style="margin: 0; font-size: 1.8em; color: var(--primary); flex-grow: 1;">✈️ H5 Travel combiner v1.9</h1>
+    <button onclick="saveToFile()">💾 Uložit data</button>
+    <label style="background: var(--primary); color: white; padding: 10px 15px; cursor: pointer; border-radius: 6px; font-weight: bold; display: flex; align-items: center; gap: 5px; transition: 0.2s;">
+        📂 Načíst data
+        <input type="file" accept=".json" onchange="loadFromFile(event)" style="display: none;">
+    </label>
+</div>
+
+<div class="container">
+    <div class="panel" id="form-panel">
+        <h2 id="form-title">Přidat spoj (Segment)</h2>
+        
+        <div class="form-group">
+            <label>Trasa (např. Praha - Lima)</label>
+            <input type="text" id="route" placeholder="Zadejte trasu...">
+        </div>
+        
+        <div class="row-2">
+            <div class="form-group">
+                <label>Typ dopravy</label>
+                <select id="type">
+                    <option value="Let">✈️ Let</option>
+                    <option value="Autobus">🚌 Autobus</option>
+                    <option value="Vlak">🚂 Vlak</option>
+                    <option value="Jiné">🚕 Jiné</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Cena celkem (Kč)</label>
+                <input type="number" id="price" placeholder="0">
+            </div>
+        </div>
+
+        <div class="row-2">
+            <div class="form-group">
+                <label>Odjezd / Odlet</label>
+                <input type="datetime-local" id="dep1">
+            </div>
+            <div class="form-group">
+                <label>Příjezd / Přílet</label>
+                <input type="datetime-local" id="arr1">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="checkbox-label">
+                <input type="checkbox" id="isReturn" onchange="toggleReturn()"> 
+                Zahrnuje i zpáteční cestu
+            </label>
+        </div>
+
+        <div id="returnFields" style="display:none; padding: 15px; background: #e8f4f8; border-radius: 6px; margin-bottom: 15px; border: 1px solid #bce0fd;">
+            <strong style="color: #2980b9;">Zpáteční trasa:</strong> (Cena je zahrnuta v cestě 'tam')
+            <div class="form-group" style="margin-top: 10px; margin-bottom: 0;">
+                <label>Jiná trasa návratu (nepovinné)</label>
+                <input type="text" id="retRouteInput" placeholder="Nechte prázdné pro automatické otočení trasy...">
+            </div>
+            <div class="row-2" style="margin-top: 10px;">
+                <div class="form-group mb-0">
+                    <label>Návrat - Odlet</label>
+                    <input type="datetime-local" id="dep2">
+                </div>
+                <div class="form-group mb-0">
+                    <label>Návrat - Přílet</label>
+                    <input type="datetime-local" id="arr2">
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>Poznámka / Detaily</label>
+            <textarea id="note" placeholder="Číslo letu, přestupy, zavazadla..."></textarea>
+        </div>
+
+        <div class="form-group">
+            <label>Připojit obrázek (Screenshot letenky/spoje)</label>
+            <input type="file" id="imageInput" accept="image/*">
+            <div id="imagePreviewContainer" style="display:none; margin-top:10px;">
+                <img id="imagePreview" style="max-height: 100px; border-radius: 4px; border: 1px solid #ddd;">
+                <button class="btn-small danger-btn" onclick="clearImage()" style="margin-top:5px; width: 100%;">Odstranit obrázek</button>
+            </div>
+        </div>
+
+        <button id="submitBtn" class="action-btn" onclick="addOrUpdateSegment()">+ Přidat do zásobníku</button>
+        <button id="cancelEditBtn" class="action-btn" style="display:none; background: #95a5a6; margin-top: 5px;" onclick="cancelEdit()">❌ Zrušit úpravy</button>
+
+        <h2 style="margin-top: 40px;">Zásobník segmentů</h2>
+        <div id="pool"></div>
+    </div>
+
+    <div class="panel">
+        <h2>
+            Možné itineráře
+            <button onclick="createScenario()" style="width:auto;">+ Nový scénář</button>
+        </h2>
+        
+        <div style="margin-bottom: 20px; background: #eaf2f8; padding: 15px; border-radius: 8px; border: 1px solid #c5dcf1;">
+            <p style="margin-top:0; font-size: 0.95em; color: #333; font-weight: 500;">Vyberte scénáře a zvolte formát exportu:</p>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <button onclick="exportToPDF()" style="background: #c0392b; flex: 1;">📄 Uložit jako PDF</button>
+                <button onclick="exportToJPG()" style="background: #2980b9; flex: 1;">🖼️ Uložit jako JPG</button>
+            </div>
+        </div>
+
+        <div id="scenarios"></div>
+    </div>
+</div>
+
+<!-- Neviditelný kontejner pro renderování PDF/JPG bez rozbití UI layoutu -->
+<div id="export-container"></div>
+
+<!-- Oblast vyhrazená pouze pro tisk -->
+<div id="print-area"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<script>
+    let segments = [];
+    let scenarios = [];
+    let currentTempImage = null;
+    let editingGroupId = null; // Uchovává ID upravovaného záznamu
+
+    const generateId = () => Math.random().toString(36).substr(2, 9);
+
+    // Načítání obrázku do paměti a zobrazení náhledu
+    document.getElementById('imageInput').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if(file) {
+            const reader = new FileReader();
+            reader.onload = e => {
+                currentTempImage = e.target.result;
+                document.getElementById('imagePreview').src = currentTempImage;
+                document.getElementById('imagePreviewContainer').style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        }
+    });
+
+    function clearImage() {
+        currentTempImage = null;
+        document.getElementById('imageInput').value = '';
+        document.getElementById('imagePreviewContainer').style.display = 'none';
+    }
+
+    function toggleReturn() {
+        const isRet = document.getElementById('isReturn').checked;
+        document.getElementById('returnFields').style.display = isRet ? 'block' : 'none';
+    }
+
+    function fmtDate(isoString) {
+        if (!isoString) return "Neurčeno";
+        const d = new Date(isoString);
+        return d.toLocaleDateString('cs-CZ') + ' ' + d.toLocaleTimeString('cs-CZ', {hour: '2-digit', minute:'2-digit'});
+    }
+
+    function addOrUpdateSegment() {
+        const route = document.getElementById('route').value.trim();
+        const type = document.getElementById('type').value;
+        const price = parseFloat(document.getElementById('price').value) || 0;
+        const dep1 = document.getElementById('dep1').value;
+        const arr1 = document.getElementById('arr1').value;
+        const note = document.getElementById('note').value.trim();
+        const isReturn = document.getElementById('isReturn').checked;
+
+        if (!route || !dep1) {
+            alert('Vyplňte minimálně trasu a čas odjezdu.');
+            return;
+        }
+
+        // Pokud upravujeme, zjistíme, která ID máme zachovat
+        let outId = generateId();
+        let retId = generateId();
+        let groupId = isReturn ? generateId() : null;
+
+        let existingOutward = null;
+        let existingReturn = null;
+
+        if (editingGroupId) {
+            // Najdeme staré objekty
+            const oldGroup = segments.filter(s => s.groupId === editingGroupId || s.id === editingGroupId);
+            existingOutward = oldGroup.find(s => s.direction === 'outward') || oldGroup[0];
+            existingReturn = oldGroup.find(s => s.direction === 'return');
+            
+            // Ponecháme původní ID pro outward, aby zůstal propojený ve scénářích
+            outId = existingOutward.id;
+            groupId = isReturn ? (existingOutward.groupId || generateId()) : null;
+
+            if (isReturn && existingReturn) {
+                retId = existingReturn.id; // Zpáteční už existovala, zachováme ID
+            }
+            
+            // Odstraníme staré verze ze seznamu segmentů (nahradíme je novými)
+            segments = segments.filter(s => s.groupId !== editingGroupId && s.id !== editingGroupId);
+        }
+
+        // 1. Vytvoření Cesty Tam
+        const outSegment = { 
+            id: outId, 
+            groupId: groupId,
+            direction: 'outward',
+            route: route, departure: dep1, arrival: arr1, type: type, price: price,
+            isStarred: existingOutward ? existingOutward.isStarred : false,
+            isHearted: existingOutward ? existingOutward.isHearted : false,
+            note: note,
+            image: currentTempImage
+        };
+        segments.push(outSegment);
+
+        // 2. Vytvoření Cesty Zpět
+        if (isReturn) {
+            const dep2 = document.getElementById('dep2').value;
+            const arr2 = document.getElementById('arr2').value;
+            let customRetRoute = document.getElementById('retRouteInput').value.trim();
+            
+            if (!customRetRoute) {
+                let parts = route.split('-');
+                if (parts.length >= 2) {
+                    customRetRoute = parts.reverse().map(p => p.trim()).join(' - ');
+                } else {
+                    customRetRoute = route + " (Zpět)";
+                }
+            }
+
+            const retSegment = { 
+                id: retId, 
+                groupId: groupId,
+                direction: 'return',
+                route: customRetRoute, departure: dep2, arrival: arr2, type: type, price: 0, 
+                isStarred: existingReturn ? existingReturn.isStarred : false,
+                isHearted: existingReturn ? existingReturn.isHearted : false,
+                note: note ? "Zpáteční k: " + route + " | " + note : "Zpáteční cesta k: " + route,
+                image: currentTempImage
+            };
+            segments.push(retSegment);
+            
+            // Pokud jsme v editačním módu a předtím zpáteční cesta NEEXISTOVALA, 
+            // musíme ji přidat do scénářů všude tam, kde je outward cesta!
+            if (editingGroupId && !existingReturn) {
+                scenarios.forEach(sc => {
+                    if (sc.segmentIds.includes(outId) && !sc.segmentIds.includes(retId)) {
+                        sc.segmentIds.push(retId);
+                    }
+                });
+            }
+        } else if (editingGroupId && existingReturn) {
+            // Pokud jsme odstranili zpáteční cestu, musíme ji smazat ze scénářů
+            scenarios.forEach(sc => {
+                sc.segmentIds = sc.segmentIds.filter(id => id !== existingReturn.id);
+            });
+        }
+
+        // Ukončení editace a vyčištění formuláře
+        cancelEdit();
+    }
+
+    function editSegment(id) {
+        const seg = segments.find(s => s.id === id);
+        if (!seg) return;
+
+        editingGroupId = seg.groupId || seg.id;
+        
+        let outSeg = seg.groupId ? segments.find(s => s.groupId === seg.groupId && s.direction === 'outward') : seg;
+        let retSeg = seg.groupId ? segments.find(s => s.groupId === seg.groupId && s.direction === 'return') : null;
+        
+        // Pokud chybí outward (chyba dat), nastavíme aktuální jako outSeg
+        if(!outSeg) outSeg = seg;
+
+        // Naplnění formuláře
+        document.getElementById('route').value = outSeg.route;
+        document.getElementById('type').value = outSeg.type;
+        document.getElementById('price').value = outSeg.price;
+        document.getElementById('dep1').value = outSeg.departure || '';
+        document.getElementById('arr1').value = outSeg.arrival || '';
+        document.getElementById('note').value = outSeg.note || '';
+
+        // Obnova obrázku
+        if (outSeg.image) {
+            currentTempImage = outSeg.image;
+            document.getElementById('imagePreview').src = currentTempImage;
+            document.getElementById('imagePreviewContainer').style.display = 'block';
+        } else {
+            clearImage();
+        }
+
+        if (retSeg) {
+            document.getElementById('isReturn').checked = true;
+            document.getElementById('retRouteInput').value = retSeg.route;
+            document.getElementById('dep2').value = retSeg.departure || '';
+            document.getElementById('arr2').value = retSeg.arrival || '';
+        } else {
+            document.getElementById('isReturn').checked = false;
+            document.getElementById('retRouteInput').value = '';
+            document.getElementById('dep2').value = '';
+            document.getElementById('arr2').value = '';
+        }
+        
+        toggleReturn();
+
+        // Vizuální změna formuláře
+        const panel = document.getElementById('form-panel');
+        panel.classList.add('edit-mode');
+        document.getElementById('form-title').innerText = "✏️ Úprava segmentu";
+        const btn = document.getElementById('submitBtn');
+        btn.innerText = "💾 Uložit úpravy";
+        btn.classList.add('edit-btn');
+        document.getElementById('cancelEditBtn').style.display = "flex";
+        
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // Zrušení editace / vyčištění formuláře
+    function cancelEdit() {
+        editingGroupId = null;
+        document.getElementById('route').value = '';
+        document.getElementById('price').value = '';
+        document.getElementById('dep1').value = '';
+        document.getElementById('arr1').value = '';
+        document.getElementById('dep2').value = '';
+        document.getElementById('arr2').value = '';
+        document.getElementById('retRouteInput').value = '';
+        document.getElementById('note').value = '';
+        document.getElementById('isReturn').checked = false;
+        clearImage();
+        toggleReturn();
+
+        // Reset vizuálu
+        const panel = document.getElementById('form-panel');
+        panel.classList.remove('edit-mode');
+        document.getElementById('form-title').innerText = "Přidat spoj (Segment)";
+        const btn = document.getElementById('submitBtn');
+        btn.innerText = "+ Přidat do zásobníku";
+        btn.classList.remove('edit-btn');
+        document.getElementById('cancelEditBtn').style.display = "none";
+
+        renderPool();
+        renderScenarios();
+    }
+
+    function togglePref(id, field) {
+        const seg = segments.find(s => s.id === id);
+        if(seg) { seg[field] = !seg[field]; renderPool(); }
+    }
+
+    function deleteSegment(id) {
+        if(!confirm('Opravdu chcete tento segment trvale smazat?')) return;
+        const seg = segments.find(s => s.id === id);
+        if(!seg) return;
+
+        let idsToDelete = seg.groupId ? segments.filter(s => s.groupId === seg.groupId).map(s => s.id) : [id];
+        
+        segments = segments.filter(s => !idsToDelete.includes(s.id));
+        scenarios.forEach(sc => { sc.segmentIds = sc.segmentIds.filter(sid => !idsToDelete.includes(sid)); });
+        renderPool();
+        renderScenarios();
+    }
+
+    function createScenario() {
+        const name = prompt("Název scénáře (např. 'Varianta A - Levná'):");
+        if (name) {
+            scenarios.push({ id: generateId(), name: name, segmentIds: [] });
+            renderScenarios();
+            renderPool();
+        }
+    }
+    
+    function deleteScenario(id) {
+        if(confirm('Smazat tento scénář? Zásobník zůstane.')) {
+            scenarios = scenarios.filter(s => s.id !== id);
+            renderScenarios();
+            renderPool();
+        }
+    }
+
+    function addToScenario(segmentId, scenarioId) {
+        const scenario = scenarios.find(s => s.id === scenarioId);
+        const seg = segments.find(s => s.id === segmentId);
+        let idsToAdd = seg.groupId ? segments.filter(s => s.groupId === seg.groupId).map(s => s.id) : [segmentId];
+
+        let added = false;
+        idsToAdd.forEach(id => {
+            if (!scenario.segmentIds.includes(id)) {
+                scenario.segmentIds.push(id);
+                added = true;
+            }
+        });
+        if(added) renderScenarios();
+    }
+
+    function removeFromScenario(segmentId, scenarioId) {
+        const scenario = scenarios.find(s => s.id === scenarioId);
+        const seg = segments.find(s => s.id === segmentId);
+        let idsToRemove = seg.groupId ? segments.filter(s => s.groupId === seg.groupId).map(s => s.id) : [segmentId];
+        scenario.segmentIds = scenario.segmentIds.filter(id => !idsToRemove.includes(id));
+        renderScenarios();
+    }
+
+    function renderPool() {
+        const poolDiv = document.getElementById('pool');
+        poolDiv.innerHTML = '';
+        
+        segments.forEach(seg => {
+            const segDiv = document.createElement('div');
+            segDiv.className = 'segment';
+            if(seg.direction === 'return') segDiv.style.borderLeftColor = '#3498db';
+            
+            let buttonsHtml = scenarios.map(sc => {
+                const isAdded = sc.segmentIds.includes(seg.id);
+                return `<button class="btn-small" ${isAdded ? 'disabled style="opacity:0.5"' : ''} onclick="addToScenario('${seg.id}', '${sc.id}')">
+                            ${isAdded ? '✓' : '+'} ${sc.name}
+                        </button>`;
+            }).join(' ');
+
+            let detailsHtml = '';
+            if(seg.note || seg.image) {
+                detailsHtml = `<div class="segment-details">`;
+                if(seg.image) detailsHtml += `<img src="${seg.image}" class="segment-img" onclick="window.open('${seg.image}')" title="Klikni pro zvětšení">`;
+                if(seg.note) detailsHtml += `<div><strong>Pozn:</strong> ${seg.note}</div>`;
+                detailsHtml += `</div>`;
+            }
+
+            const groupBadge = seg.groupId ? `<span class="linked-badge">${seg.direction === 'outward' ? 'Tam' : 'Zpět'}</span>` : '';
+
+            segDiv.innerHTML = `
+                <div class="segment-header">
+                    <div>
+                        <div class="segment-title">${seg.route} ${groupBadge}</div>
+                        <div class="segment-meta">
+                            ${seg.type} | Od: <b>${fmtDate(seg.departure)}</b> | Do: <b>${fmtDate(seg.arrival)}</b>
+                        </div>
+                    </div>
+                    <div style="text-align: right;">
+                        <div class="segment-price">${seg.price > 0 ? seg.price + ' Kč' : (seg.direction === 'return' ? 'V ceně letu tam' : '0 Kč')}</div>
+                        <div style="margin-top: 5px;">
+                            <button class="icon-btn ${seg.isStarred ? 'active-star' : ''}" onclick="togglePref('${seg.id}', 'isStarred')" title="Označit hvězdičkou">⭐</button>
+                            <button class="icon-btn ${seg.isHearted ? 'active-heart' : ''}" onclick="togglePref('${seg.id}', 'isHearted')" title="Oblíbené">❤️</button>
+                        </div>
+                    </div>
+                </div>
+                ${detailsHtml}
+                <div class="segment-actions">
+                    <div class="assign-buttons">
+                        ${scenarios.length > 0 ? `<span style="font-size:0.8em; color:#777;">Přidat do:</span> ` + buttonsHtml : '<span style="font-size:0.8em; color:#777;">Pro přidání vytvořte scénář napravo ➔</span>'}
+                    </div>
+                    <div style="display: flex; gap: 5px;">
+                        <button class="btn-small" style="background:#f39c12; color:white;" onclick="editSegment('${seg.id}')">✏️ Upravit</button>
+                        <button class="btn-small danger-btn" onclick="deleteSegment('${seg.id}')">🗑️ Smazat</button>
+                    </div>
+                </div>
+            `;
+            poolDiv.appendChild(segDiv);
+        });
+    }
+
+    function renderScenarios() {
+        const scDiv = document.getElementById('scenarios');
+        scDiv.innerHTML = '';
+        
+        scenarios.forEach(sc => {
+            let totalCost = 0;
+            const scSegments = sc.segmentIds
+                .map(id => segments.find(s => s.id === id))
+                .filter(s => s !== undefined)
+                .sort((a, b) => new Date(a.departure || 0) - new Date(b.departure || 0));
+
+            let segmentsHtml = scSegments.map(seg => {
+                totalCost += seg.price;
+                const grpBadge = seg.groupId ? `<span class="linked-badge">${seg.direction === 'outward' ? 'Tam' : 'Zpět'}</span>` : '';
+                return `
+                    <div class="scenario-item">
+                        <div class="scenario-item-info">
+                            <strong>${seg.route} ${grpBadge}</strong>
+                            <div class="scenario-item-times">${fmtDate(seg.departure)} ➔ ${fmtDate(seg.arrival)}</div>
+                        </div>
+                        <div style="text-align: right;">
+                            <div style="font-weight:bold; color:#27ae60;">${seg.price > 0 ? seg.price + ' Kč' : ''}</div>
+                            <button class="btn-small danger-btn no-export" onclick="removeFromScenario('${seg.id}', '${sc.id}')" title="Odebrat ze scénáře">X</button>
+                        </div>
+                    </div>`;
+            }).join('');
+
+            const wrap = document.createElement('div');
+            wrap.className = 'scenario';
+            wrap.id = 'sc-' + sc.id;
+            wrap.innerHTML = `
+                <h3>
+                    <label class="checkbox-label no-export" style="font-size:1em; color:var(--primary); font-weight:bold; margin:0;">
+                        <input type="checkbox" class="export-check" value="${sc.id}"> 
+                        ${sc.name}
+                    </label>
+                    <span class="export-only-title" style="display:none; font-size:1.2em; color:var(--primary); font-weight:bold;">${sc.name}</span>
+                    <div style="display:flex; align-items:center; gap: 10px;">
+                        <span style="color:#27ae60; font-size: 1.1em;">Celkem: ${totalCost} Kč</span>
+                        <button class="btn-small danger-btn no-export" onclick="deleteScenario('${sc.id}')">🗑️</button>
+                    </div>
+                </h3>
+                <div style="margin-top: 15px;">
+                    ${segmentsHtml || '<p style="color:#7f8c8d; font-size:0.9em; font-style:italic;">Zatím žádné spoje.</p>'}
+                </div>
+            `;
+            scDiv.appendChild(wrap);
+        });
+        renderPool();
+    }
+
+    function saveToFile() {
+        const dataStr = JSON.stringify({ segments, scenarios }, null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `itinerare_${new Date().toISOString().split('T')[0]}.json`;
+        link.click();
+    }
+
+    function loadFromFile(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            try {
+                const parsed = JSON.parse(e.target.result);
+                if (parsed.segments && parsed.scenarios) {
+                    segments = parsed.segments; scenarios = parsed.scenarios;
+                    renderPool(); renderScenarios(); alert('Data úspěšně načtena!');
+                }
+            } catch (error) { alert('Neplatný formát souboru.'); }
+        };
+        reader.readAsText(file);
+        event.target.value = '';
+    }
+
+    // Příprava DOM kontejneru pro čistý export bez tlačítek
+    function prepareExportContainer() {
+        const checkboxes = document.querySelectorAll('.export-check:checked');
+        if(checkboxes.length === 0) {
+            alert('Zaškrtněte políčko u scénářů, které chcete exportovat.');
+            return null;
+        }
+
+        const container = document.getElementById('export-container');
+        container.innerHTML = `<h1>Vybrané Itineráře</h1><p style="color:#7f8c8d; margin-bottom: 20px;">Vygenerováno ${new Date().toLocaleDateString('cs-CZ')}</p>`;
+
+        checkboxes.forEach(cb => {
+            const scId = cb.value;
+            const originalScDiv = document.getElementById(`sc-${scId}`);
+            if(originalScDiv) {
+                const clone = originalScDiv.cloneNode(true);
+                // OPRAVA: Místo skrývání elementů (což html2canvas někdy přečte dvakrát), prvky úplně odstraníme z DOM klonu
+                clone.querySelectorAll('.no-export').forEach(el => el.remove());
+                // Zobrazení čistého nadpisu
+                clone.querySelectorAll('.export-only-title').forEach(el => el.style.display = 'inline-block');
+                container.appendChild(clone);
+            }
+        });
+        return container;
+    }
+
+    function exportToPDF() {
+        const container = prepareExportContainer();
+        if(!container) return;
+
+        // Vynucený posun nahoru zabrání prázdnému/uříznutému obrazu, pokud je uživatel odscrollovaný dolů
+        window.scrollTo(0, 0);
+
+        // Dočasně skryjeme UI a odstraníme odsazení body, abychom zamezili posunu obsahu
+        document.querySelector('.top-actions').style.display = 'none';
+        document.querySelector('.container').style.display = 'none';
+        const originalPadding = document.body.style.padding;
+        document.body.style.padding = '0';
+        
+        container.style.display = 'block';
+
+        // Mírně delší zpoždění (300ms)
+        setTimeout(() => {
+            // Použijeme naprosto stejnou bezchybnou metodu kreslení jako u JPG
+            html2canvas(container, { 
+                scale: 2, 
+                useCORS: true, 
+                backgroundColor: '#ffffff',
+                scrollX: 0,
+                scrollY: 0
+            }).then(canvas => {
+                // Obnova původního UI ihned po ofocení
+                container.style.display = 'none';
+                container.innerHTML = ''; 
+                document.body.style.padding = originalPadding;
+                document.querySelector('.top-actions').style.display = '';
+                document.querySelector('.container').style.display = '';
+
+                // Přesuneme vytvořený obraz přímo do PDF (vyhneme se bugům z html2pdf)
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF('p', 'mm', 'a4');
+                
+                const pdfWidth = pdf.internal.pageSize.getWidth();
+                // Spočítáme výšku úměrně z šířky dokumentu
+                const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+                
+                const imgData = canvas.toDataURL('image/jpeg', 1.0);
+                pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+                pdf.save('itinerare.pdf');
+            });
+        }, 300);
+    }
+
+    function exportToJPG() {
+        const container = prepareExportContainer();
+        if(!container) return;
+
+        // Vynucený posun nahoru pro jistotu i u JPG
+        window.scrollTo(0, 0);
+
+        // Stejný postup jako u PDF - dočasně skryjeme UI aplikace
+        document.querySelector('.top-actions').style.display = 'none';
+        document.querySelector('.container').style.display = 'none';
+        container.style.display = 'block';
+
+        setTimeout(() => {
+            html2canvas(container, { scale: 2, useCORS: true, backgroundColor: '#ffffff' }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = 'itinerare.jpg';
+                link.href = canvas.toDataURL('image/jpeg', 0.9);
+                link.click();
+                
+                // Návrat UI zpět
+                container.style.display = 'none';
+                container.innerHTML = ''; 
+                document.querySelector('.top-actions').style.display = '';
+                document.querySelector('.container').style.display = '';
+            });
+        }, 100);
+    }
+
+</script>
+</body>
+</html>

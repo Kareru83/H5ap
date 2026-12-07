@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DirScribe - Viewer</title>
+<style>
+    :root {
+        --primary-color: #007bff;
+        --primary-hover: #0056b3;
+        --secondary-color: #28a745;
+        --secondary-hover: #218838;
+        --light-gray: #f4f4f4;
+        --medium-gray: #e9ecef;
+        --dark-gray: #333;
+        --border-color: #ccc;
+        --danger-color: #dc3545;
+        --danger-hover: #c82333;
+        --info-color: #e2f3ff;
+        --info-border: #b6e0ff;
+    }
+    body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        line-height: 1.6;
+        margin: 20px;
+        background-color: var(--light-gray);
+        color: var(--dark-gray);
+        transition: padding 0.3s ease;
+    }
+    .fullscreen-mode > body {
+        padding: 0;
+        margin: 0;
+        overflow: hidden;
+    }
+    .fullscreen-mode #container {
+        max-width: 100%;
+        height: 100vh;
+        border-radius: 0;
+        padding: 10px;
+        display: flex;
+        flex-direction: column;
+    }
+    .fullscreen-mode #main-content {
+        flex-grow: 1;
+        overflow-y: auto;
+    }
+    .fullscreen-mode #header-section {
+        display: none;
+    }
+
+    h1 { text-align: center; }
+    #container {
+        max-width: 900px;
+        margin: auto;
+        background: #fff;
+        padding: 20px;
+        border-radius: 8px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    .top-buttons-container {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+    }
+    .input-area-container { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px;}
+    textarea {
+        flex-grow: 1;
+        min-height: 90px;
+        padding: 10px;
+        border: 1px solid var(--border-color);
+        border-radius: 4px;
+        box-sizing: border-box;
+        resize: vertical;
+    }
+    .action-button {
+        display: block;
+        padding: 10px;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        font-size: 16px;
+        cursor: pointer;
+    }
+    #main-action-btn { background-color: var(--primary-color); width: 100%; min-width: 120px; }
+    #main-action-btn:hover { background-color: var(--primary-hover); }
+    #load-file-btn { background-color: #5a6268; margin-bottom: 10px; width: 100%;}
+    #load-file-btn:hover { background-color: #474c51; }
+    #generator-link-btn {
+        background-color: #6c757d;
+        width: 20%;
+        min-width: 120px;
+        font-size: 0.8em;
+        padding: 5px;
+        margin: 0;
+        align-self: stretch;
+    }
+    #clear-input-btn {
+        background-color: var(--danger-color);
+        font-size: 14px;
+        padding: 8px 15px;
+    }
+    #clear-input-btn:hover { background-color: var(--danger-hover); }
+
+    .controls-container {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-top: 20px;
+        margin-bottom: 20px;
+    }
+    
+    .view-switcher {
+        display: flex;
+        flex-grow: 1;
+        gap: 10px;
+    }
+    
+    .view-switcher button {
+        flex-grow: 1;
+        padding: 8px 12px;
+        border: 1px solid var(--border-color);
+        background-color: #f0f0f0;
+        cursor: pointer;
+        border-radius: 4px;
+    }
+    .view-switcher button.active {
+        background-color: var(--secondary-color);
+        color: white;
+        border-color: var(--secondary-color);
+    }
+    
+    .action-buttons-group {
+        display: flex;
+        gap: 10px;
+        margin-left: 20px;
+    }
+    .action-buttons-group button {
+        padding: 8px 12px;
+        border: 1px solid var(--border-color);
+        background-color: #f0f0f0;
+        cursor: pointer;
+        border-radius: 4px;
+        font-size: 1.2em;
+        line-height: 1;
+    }
+
+    #breadcrumbs {
+        padding: 5px 10px;
+        background-color: var(--medium-gray);
+        border-radius: 4px;
+        margin-bottom: 10px;
+        font-size: 0.9em;
+    }
+    #breadcrumbs span { cursor: pointer; color: var(--primary-color); }
+    #breadcrumbs span:hover { text-decoration: underline; }
+    
+    #status-bar {
+        padding: 10px;
+        margin-bottom: 10px;
+        background-color: var(--info-color);
+        border: 1px solid var(--info-border);
+        border-radius: 4px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    #status-bar button {
+        background: var(--danger-color);
+        color: white;
+        border: none;
+        padding: 5px 10px;
+        border-radius: 4px;
+        cursor: pointer;
+    }
+    #status-bar button:hover {
+        background: var(--danger-hover);
+    }
+
+    #explorer {
+        border: 1px solid #eee;
+        padding: 15px;
+        min-height: 200px;
+        background-color: #fdfdfd;
+        overflow-x: auto;
+    }
+    
+    /* --- STYLY PRO JEDNOTLIVÁ ZOBRAZENÍ --- */
+    .tree-view .folder, .tree-view .file { margin-left: 20px; padding: 2px 0; }
+    .tree-view .folder { cursor: pointer; font-weight: bold; }
+    .tree-view .folder::before { content: '▸ '; }
+    .tree-view .folder.open::before { content: '▾ '; }
+    .tree-view .file::before { content: '📄 '; }
+    .tree-view .details { color: #777; font-size: 0.8em; margin-left: 15px; }
+
+    .icon-view { display: flex; flex-wrap: wrap; gap: 15px; }
+    .icon-view .item { cursor: pointer; width: 100px; text-align: center; padding: 10px; border-radius: 5px; }
+    .icon-view .item:hover { background-color: var(--medium-gray); }
+    .icon-view .item-icon { font-size: 48px; }
+    .icon-view .item-name { font-size: 0.9em; word-wrap: break-word; }
+
+    .details-view { overflow-x: auto; }
+    .details-view table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+    .details-view th, .details-view td {
+        padding: 8px;
+        text-align: left;
+        border-bottom: 1px solid #ddd;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .details-view th { cursor: pointer; background-color: #f2f2f2; user-select: none; position: relative; }
+    .details-view th:hover { background-color: var(--medium-gray); }
+    
+    .details-view th.draggable { cursor: move; }
+    .details-view th.resizable { cursor: col-resize; }
+    
+    .details-view th .sort-arrow { float: right; }
+    .details-view tr.folder-row { font-weight: bold; cursor: pointer; }
+    .details-view tr:hover { background-color: #f5f5f5; }
+
+    .details-view .col-path {
+        color: #555;
+    }
+
+    /* --- RESPONSIVNÍ STYLY PRO MOBILNÍ ZAŘÍZENÍ --- */
+    @media (max-width: 600px) {
+        .controls-container {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .view-switcher, .action-buttons-group {
+            width: 100%;
+            justify-content: space-around;
+            margin-left: 0; /* Odstranění levého okraje */
+            margin-bottom: 10px;
+        }
+        
+        .action-buttons-group button {
+            flex-grow: 1; /* Roztáhne tlačítka na celou šířku */
+        }
+    }
+</style>
+    <link rel="manifest" href="/manifest.json">
+</head>
+<body>
+    <div id="container">
+        <div id="header-section">
+            <h1>📂 DirScribe - Viewer</h1>
+            <p>Vložte textový výpis souborů do pole níže, nebo je načtěte ze souboru.</p>
+            
+            <div class="top-buttons-container">
+                <button id="clear-input-btn" class="action-button">Smazat pole</button>
+            </div>
+            
+            <div class="input-area-container">
+                <textarea id="fileInput" rows="3" placeholder="Sem vložte textový výpis souborů..."></textarea>
+            </div>
+            
+            <input type="file" id="file-loader" multiple accept=".struct,.txt,.lst" style="display: none;">
+            <button id="load-file-btn" class="action-button">📥 Načíst ze souboru (.struct, .txt, .lst)</button>
+            <button id="main-action-btn" class="action-button">Vygenerovat přehled</button>
+            <hr>
+        </div>
+        <div id="controls-section">
+             <div class="controls-container">
+                 <div class="view-switcher">
+                     <button id="view-tree-btn" class="active">🌳 Strom</button>
+                     <button id="view-icons-btn">🗂️ Ikony</button>
+                     <button id="view-details-btn">📜 Podrobnosti</button>
+                 </div>
+                 <div class="action-buttons-group">
+                     <button id="search-btn" title="Hledat v celém stromu">🔍</button>
+                     <button id="filter-btn" title="Filtrovat aktuální složku">🔬</button>
+                     <button id="fullscreen-btn" title="Roztáhnout/Zmenšit">↔</button>
+                 </div>
+             </div>
+        </div>
+       <div id="main-content">
+            <div id="status-bar" style="display: none;"></div>
+            <div id="breadcrumbs" style="display: none;"></div>
+            <div id="explorer">Zde se zobrazí struktura souborů...</div>
+       </div>
+    </div>
+
+<script>
+    // === Globální proměnné ===
+    let fileTree = {};
+    let currentView = 'tree';
+    let currentPath = [];
+    let sortState = { key: 'name', direction: 'asc' };
+    let columnOrder = ['name', 'date', 'type', 'size'];
+    // V6: Globální proměnné pro hledání a filtr
+    let currentSearch = '';
+    let currentFilter = '';
+
+    // === Elementy stránky ===
+    const docRoot = document.documentElement;
+    const generateBtn = document.getElementById('main-action-btn');
+    const clearInputBtn = document.getElementById('clear-input-btn');
+    const loadFileBtn = document.getElementById('load-file-btn');
+    const fileLoaderInput = document.getElementById('file-loader');
+    const fileInput = document.getElementById('fileInput');
+    const viewTreeBtn = document.getElementById('view-tree-btn');
+    const viewIconsBtn = document.getElementById('view-icons-btn');
+    const viewDetailsBtn = document.getElementById('view-details-btn');
+    const fullscreenBtn = document.getElementById('fullscreen-btn');
+    const explorerDiv = document.getElementById('explorer');
+    const breadcrumbsDiv = document.getElementById('breadcrumbs');
+    // V6: Nové elementy
+    const searchBtn = document.getElementById('search-btn');
+    const filterBtn = document.getElementById('filter-btn');
+    const statusBar = document.getElementById('status-bar');
+
+
+    // === Event Listeners ===
+    generateBtn.addEventListener('click', parseAndRender);
+    clearInputBtn.addEventListener('click', () => { fileInput.value = ''; });
+    loadFileBtn.addEventListener('click', () => fileLoaderInput.click());
+    fileLoaderInput.addEventListener('change', handleFiles);
+    viewTreeBtn.addEventListener('click', () => switchView('tree'));
+    viewIconsBtn.addEventListener('click', () => switchView('icons'));
+    viewDetailsBtn.addEventListener('click', () => switchView('details'));
+    fullscreenBtn.addEventListener('click', toggleFullscreen);
+    // V6: Event Listenery pro nová tlačítka
+    searchBtn.addEventListener('click', applySearch);
+    filterBtn.addEventListener('click', applyFilter);
+
+    function handleFiles(event) {
+        const files = event.target.files;
+        if (files.length === 0) return;
+        let pendingFiles = files.length;
+        let combinedText = fileInput.value;
+
+        const filePromises = [];
+
+        for (const file of files) {
+            filePromises.push(new Promise((resolve) => {
+                const reader = new FileReader();
+                const fileName = file.name;
+                const extension = fileName.split('.').pop().toLowerCase();
+                let encoding = 'UTF-8';
+
+                if (extension === 'lst') {
+                    encoding = 'windows-1250';
+                } else {
+                    encoding = 'UTF-8';
+                }
+
+                reader.onload = (e) => {
+                    resolve(e.target.result);
+                };
+
+                reader.readAsText(file, encoding);
+            }));
+        }
+
+        Promise.all(filePromises).then(results => {
+            results.forEach(content => {
+                if (combinedText.trim() !== '') {
+                    combinedText += '\n';
+                }
+                combinedText += content;
+            });
+            fileInput.value = combinedText;
+        });
+
+        event.target.value = null;
+    }
+
+    function parseAndRender() {
+        const inputText = fileInput.value;
+        const lines = inputText.trim().split('\n');
+        fileTree = {}; currentPath = [];
+        sortState = { key: 'name', direction: 'asc' };
+        // V6: Reset hledání a filtru při novém generování
+        currentSearch = '';
+        currentFilter = '';
+
+        let currentDir = '';
+
+        lines.forEach(line => {
+            if (line.trim() === '') return;
+            let path, size, date, time;
+            const tcMatch = line.match(/^(.+?)\s+(\d+)\s+(\d{4}\.\d{1,2}\.\d{1,2})\s+(\d{1,2}:\d{1,2}\.\d{1,2})$/);
+            if(tcMatch) {
+                let name = tcMatch[1];
+                size = tcMatch[2];
+                date = tcMatch[3].replace(/\./g, '-');
+                time = tcMatch[4].replace(/\./g, ':');
+                if (name.endsWith('\\')) {
+                    currentDir = name; return;
+                }
+                path = currentDir + name;
+                date = `${date.split('-').reverse().join('.')} ${time.substring(0,5)}`;
+            } else {
+                const parts = line.split('\t');
+                path = parts[0].trim();
+                if (!path) return;
+                size = parts[1] || '';
+                date = parts[2] || '';
+            }
+
+            const fileInfo = { name: '', size: size, date: date };
+            const pathComponents = path.replace(/\\/g, '/').split('/');
+            fileInfo.name = pathComponents[pathComponents.length - 1];
+            let currentLevel = fileTree;
+            for (let i = 0; i < pathComponents.length - 1; i++) {
+                const component = pathComponents[i];
+                if (!component) continue;
+                if (!currentLevel[component]) currentLevel[component] = { _files: [] };
+                currentLevel = currentLevel[component];
+            }
+            currentLevel._files.push(fileInfo);
+        });
+        render();
+    }
+    
+    function switchView(viewName) {
+        currentView = viewName;
+        [viewTreeBtn, viewIconsBtn, viewDetailsBtn].forEach(btn => btn.classList.remove('active'));
+        document.getElementById(`view-${viewName}-btn`).classList.add('active');
+        // V6: Zrušení filtru při změně pohledu (hledání zůstává)
+        currentFilter = ''; 
+        render();
+    }
+
+    function render() {
+        explorerDiv.innerHTML = '';
+        // V6: Aktualizace stavového řádku
+        updateStatusBar();
+
+        const showBreadcrumbs = ['icons', 'details'].includes(currentView) && Object.keys(fileTree).length > 0 && !currentSearch;
+        breadcrumbsDiv.style.display = showBreadcrumbs ? 'block' : 'none';
+
+        if (Object.keys(fileTree).length === 0) {
+            explorerDiv.innerHTML = 'Žádná data k zobrazení. Vložte nebo načtěte data a klikněte na "Vygenerovat přehled".';
+            return;
+        }
+
+        if (showBreadcrumbs) renderBreadcrumbs();
+
+        // V6: Pokud je aktivní hledání, zobrazíme jeho výsledky
+        if (currentSearch) {
+            renderSearchResults();
+            return;
+        }
+
+        if (currentView === 'tree') {
+            explorerDiv.className = 'tree-view';
+            renderTreeView(fileTree, explorerDiv);
+        } else if (currentView === 'icons') {
+            explorerDiv.className = 'icon-view';
+            renderIconsView();
+        } else if (currentView === 'details') {
+            explorerDiv.className = 'details-view';
+            renderDetailsView();
+        }
+    }
+    
+    function getCurrentNode() {
+        let node = fileTree;
+        currentPath.forEach(part => { node = node[part] || { _files: [] }; });
+        return node;
+    }
+
+    function getFileIcon(fileName) {
+        const extension = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
+        switch (extension) {
+            case 'txt': case 'log': case 'md': return '📝';
+            case 'jpg': case 'jpeg': case 'png': case 'gif': case 'svg': return '🖼️';
+            case 'pdf': return '📜';
+            case 'zip': case 'rar': case '7z': return '📦';
+            case 'exe': case 'bat': return '⚙️';
+            case 'html': case 'css': case 'js': return '🌐';
+            case 'mp3': case 'wav': return '🎵';
+            case 'mp4': case 'avi': case 'mkv': return '🎬';
+            default: return '📄';
+        }
+    }
+
+    // --- V6: NOVÉ FUNKCE PRO HLEDÁNÍ A FILTROVÁNÍ ---
+
+    function applyFilter() {
+        const term = prompt('Filtrovat v aktuální složce (použijte * pro fulltext):', currentFilter);
+        if (term === null) return; // Uživatel stiskl Storno
+        currentFilter = term;
+        currentSearch = ''; // Filtr a hledání se vylučují
+        render();
+    }
+
+    function applySearch() {
+        const term = prompt('Hledat v celém stromu (použijte * pro fulltext):', currentSearch);
+        if (term === null) return; // Uživatel stiskl Storno
+        currentSearch = term;
+        currentFilter = ''; // Filtr a hledání se vylučují
+        // Při hledání je nejlepší přepnout na detailní pohled
+        switchView('details');
+    }
+    
+    function performSearch(node, term, currentPath = []) {
+        let results = [];
+        const isWildcard = term.startsWith('*');
+        const searchTerm = (isWildcard ? term.substring(1) : term).toLowerCase();
+
+        if (!searchTerm) return [];
+
+        // Hledání v souborech
+        (node._files || []).forEach(file => {
+            const name = file.name.toLowerCase();
+            if ((isWildcard && name.includes(searchTerm)) || (!isWildcard && name.startsWith(searchTerm))) {
+                results.push({ ...file, isFolder: false, path: currentPath.join(' / ') });
+            }
+        });
+
+        // Hledání ve složkách a rekurzivní volání
+        Object.keys(node).filter(key => key !== '_files').forEach(key => {
+            const name = key.toLowerCase();
+            const newPath = [...currentPath, key];
+            if ((isWildcard && name.includes(searchTerm)) || (!isWildcard && name.startsWith(searchTerm))) {
+                results.push({ name: key, type: 'Složka', size: '', date: '', isFolder: true, path: currentPath.join(' / ') });
+            }
+            results = results.concat(performSearch(node[key], term, newPath));
+        });
+
+        return results;
+    }
+    
+    function renderSearchResults() {
+        const results = performSearch(fileTree, currentSearch);
+        explorerDiv.className = 'details-view';
+
+        if (results.length === 0) {
+            explorerDiv.innerHTML = `Nebyly nalezeny žádné výsledky pro dotaz: "<strong>${currentSearch}</strong>".`;
+            return;
+        }
+
+        // Pro výsledky hledání přidáme sloupec "Cesta"
+        const extendedColumnOrder = ['name', 'path', 'date', 'type', 'size'];
+        
+        const table = document.createElement('table');
+        const thead = table.createTHead();
+        const headerRow = thead.insertRow();
+        const headers = {
+            name: 'Název', path: 'Cesta', date: 'Datum změny', type: 'Typ', size: 'Velikost'
+        };
+
+        extendedColumnOrder.forEach(key => {
+            const th = document.createElement('th');
+            th.textContent = headers[key];
+            headerRow.appendChild(th);
+        });
+
+        const tbody = table.createTBody();
+        results.forEach(item => {
+            const row = tbody.insertRow();
+            const cellsData = {
+                name: `<td>${item.isFolder ? '📁' : getFileIcon(item.name)} ${item.name}</td>`,
+                path: `<td class="col-path">${item.path || 'Kořen'}</td>`,
+                date: `<td>${item.date}</td>`,
+                type: `<td>${item.type || (item.name.includes('.') ? item.name.split('.').pop().toUpperCase() : 'soubor')}</td>`,
+                size: `<td style="text-align: right;">${item.isFolder ? '' : new Intl.NumberFormat('cs-CZ').format(item.size.replace(/\s/g, '')) + ' B'}</td>`
+            };
+            row.innerHTML = extendedColumnOrder.map(key => cellsData[key]).join('');
+        });
+
+        explorerDiv.innerHTML = '';
+        explorerDiv.appendChild(table);
+    }
+    
+    function updateStatusBar() {
+        if (currentFilter || currentSearch) {
+            const mode = currentSearch ? 'Hledání' : 'Filtr';
+            const term = currentSearch || currentFilter;
+            statusBar.innerHTML = `<span>Aktivní ${mode}: <strong>${term}</strong></span><button onclick="clearFilterAndSearch()">Zrušit</button>`;
+            statusBar.style.display = 'flex';
+        } else {
+            statusBar.style.display = 'none';
+        }
+    }
+    
+    function clearFilterAndSearch() {
+        currentFilter = '';
+        currentSearch = '';
+        render();
+    }
+
+    // --- Konec V6 sekce ---
+
+
+    function renderDetailsView() {
+        const currentNode = getCurrentNode();
+        let items = [];
+        
+        if (currentPath.length > 0) {
+            items.push({ name: '..', type: 'Složka', date: '', size: '', isFolder: true, isParent: true });
+        }
+
+        Object.keys(currentNode).filter(key => key !== '_files').forEach(key => {
+            items.push({ name: key, type: 'Složka', date: '', size: '0', isFolder: true });
+        });
+        (currentNode._files || []).forEach(file => {
+            const extension = file.name.includes('.') ? file.name.split('.').pop() : 'soubor';
+            items.push({
+                name: file.name, type: `${extension.toUpperCase()}`, date: file.date,
+                size: file.size, isFolder: false
+            });
+        });
+
+        // V6: Aplikace filtru na položky
+        if (currentFilter) {
+            const isWildcard = currentFilter.startsWith('*');
+            const filterTerm = (isWildcard ? currentFilter.substring(1) : currentFilter).toLowerCase();
+            items = items.filter(item => {
+                if (item.isParent) return true; // Vždy zobrazit ".."
+                const name = item.name.toLowerCase();
+                return isWildcard ? name.includes(filterTerm) : name.startsWith(filterTerm);
+            });
+        }
+
+
+        items.sort((a, b) => {
+            if (a.isParent) return -1;
+            if (b.isParent) return 1;
+
+            let valA, valB;
+            switch (sortState.key) {
+                case 'size':
+                    valA = parseInt(a.size.replace(/\s/g, ''), 10) || 0;
+                    valB = parseInt(b.size.replace(/\s/g, ''), 10) || 0;
+                    return sortState.direction === 'asc' ? valA - valB : valB - valA;
+                case 'date':
+                    valA = parseDate(a.date);
+                    valB = parseDate(b.date);
+                    return sortState.direction === 'asc' ? valA - valB : valB - valA;
+                default: // name, type
+                    valA = a[sortState.key].toLowerCase();
+                    valB = b[sortState.key].toLowerCase();
+                    return sortState.direction === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(a.valA);
+            }
+        });
+
+        const table = document.createElement('table');
+        const thead = table.createTHead();
+        const headerRow = thead.insertRow();
+        const headers = {
+            name: 'Název', date: 'Datum změny', type: 'Typ', size: 'Velikost'
+        };
+        const columnWidths = {
+            name: '45%', date: '20%', type: '10%', size: '25%'
+        };
+
+        columnOrder.forEach(key => {
+            const th = document.createElement('th');
+            th.textContent = headers[key];
+            th.dataset.sortKey = key;
+            th.style.width = columnWidths[key];
+            if (key === sortState.key) {
+                th.innerHTML += `<span class="sort-arrow">${sortState.direction === 'asc' ? '🔼' : '🔽'}</span>`;
+            }
+            th.addEventListener('click', () => handleSort(key));
+
+            if (docRoot.classList.contains('fullscreen-mode')) {
+                th.classList.add('resizable');
+                th.addEventListener('mousemove', (e) => {
+                    const rect = th.getBoundingClientRect();
+                    if (e.clientX - rect.left > rect.width - 10) {
+                        th.style.cursor = 'col-resize';
+                    } else {
+                        th.style.cursor = '';
+                    }
+                });
+                th.addEventListener('mouseleave', () => {
+                    th.style.cursor = '';
+                });
+            }
+            headerRow.appendChild(th);
+        });
+
+        const tbody = table.createTBody();
+        items.forEach(item => {
+            const row = tbody.insertRow();
+            const cellsData = {
+                name: `<td>${item.isFolder ? '📁' : getFileIcon(item.name)} ${item.name}</td>`,
+                date: `<td>${item.date}</td>`,
+                type: `<td>${item.type}</td>`,
+                size: `<td style="text-align: right;">${item.isFolder ? '' : new Intl.NumberFormat('cs-CZ').format(item.size.replace(/\s/g, '')) + ' B'}</td>`
+            };
+            row.innerHTML = columnOrder.map(key => cellsData[key]).join('');
+            if (item.isFolder) {
+                row.classList.add('folder-row');
+                row.addEventListener('click', () => { 
+                    if (item.isParent) {
+                        currentPath.pop(); 
+                    } else {
+                        currentPath.push(item.name);
+                    }
+                    render(); 
+                });
+            }
+        });
+        explorerDiv.innerHTML = '';
+        explorerDiv.appendChild(table);
+
+        if (docRoot.classList.contains('fullscreen-mode')) {
+            setupColumnResizing(table);
+        }
+    }
+
+    function handleSort(key) {
+        if (sortState.key === key) {
+            sortState.direction = sortState.direction === 'asc' ? 'desc' : 'asc';
+        } else {
+            sortState.key = key;
+            sortState.direction = 'asc';
+        }
+        render();
+    }
+
+    function parseDate(dateStr) {
+        if (!dateStr) return 0;
+        const parts = dateStr.match(/(\d+)\.(\d+)\.(\d+)\s(\d+):(\d+)/);
+        if (!parts) return 0;
+        return new Date(parts[3], parts[2] - 1, parts[1], parts[4], parts[5]).getTime();
+    }
+    
+    function setupColumnResizing(table) {
+        const headers = table.querySelectorAll('th');
+        let isResizing = false;
+        let currentHeader = null;
+        let startPos = 0;
+        let startWidth = 0;
+        
+        headers.forEach((th) => {
+            th.addEventListener('mousedown', (e) => {
+                if (e.offsetX > th.offsetWidth - 10) {
+                    isResizing = true;
+                    currentHeader = th;
+                    startPos = e.clientX;
+                    startWidth = th.offsetWidth;
+                    document.body.style.userSelect = 'none'; 
+                }
+            });
+        });
+        
+        document.addEventListener('mousemove', (e) => {
+            if (!isResizing) return;
+            const newWidth = startWidth + (e.clientX - startPos);
+            if (newWidth > 30) { 
+                currentHeader.style.width = `${newWidth}px`;
+            }
+        });
+        
+        document.addEventListener('mouseup', () => {
+            if (isResizing) {
+                isResizing = false;
+                currentHeader = null;
+                document.body.style.userSelect = ''; 
+            }
+        });
+    }
+
+    function toggleFullscreen() {
+        docRoot.classList.toggle('fullscreen-mode');
+        render();
+    }
+
+    function renderTreeView(node, container) {
+        Object.keys(node).filter(key => key !== '_files').sort().forEach(key => {
+            const hasContent = Object.keys(node[key]).length > 1 || (node[key]._files && node[key]._files.length > 0);
+            if (!hasContent) return;
+            const folderDiv = document.createElement('div');
+            folderDiv.className = 'folder';
+            folderDiv.textContent = key;
+            const childrenContainer = document.createElement('div');
+            childrenContainer.style.display = 'none';
+            folderDiv.addEventListener('click', (e) => {
+                e.stopPropagation();
+                childrenContainer.style.display = childrenContainer.style.display === 'block' ? 'none' : 'block';
+                folderDiv.classList.toggle('open');
+            });
+            renderTreeView(node[key], childrenContainer);
+            folderDiv.appendChild(childrenContainer);
+            container.appendChild(folderDiv);
+        });
+        if (node._files) {
+            node._files.sort((a, b) => a.name.localeCompare(b.name)).forEach(file => {
+                const fileDiv = document.createElement('div');
+                fileDiv.className = 'file';
+                const details = (file.size || file.date) ? `<span class="details">(Velikost: ${file.size} B, Datum: ${file.date})</span>` : '';
+                fileDiv.innerHTML = `${file.name} ${details}`;
+                container.appendChild(fileDiv);
+            });
+        }
+    }
+    
+    function renderIconsView() {
+        const currentNode = getCurrentNode();
+        let items = [];
+
+        if (currentPath.length > 0) {
+            items.push({ name: '..', isFolder: true, isParent: true });
+        }
+        
+        Object.keys(currentNode).filter(key => key !== '_files').forEach(key => {
+            items.push({ name: key, isFolder: true });
+        });
+        
+        if (currentNode._files) {
+            currentNode._files.forEach(file => {
+                items.push({
+                    name: file.name,
+                    isFolder: false,
+                    size: file.size,
+                    date: file.date
+                });
+            });
+        }
+
+        // V6: Aplikace filtru na položky
+        if (currentFilter) {
+            const isWildcard = currentFilter.startsWith('*');
+            const filterTerm = (isWildcard ? currentFilter.substring(1) : currentFilter).toLowerCase();
+            items = items.filter(item => {
+                if (item.isParent) return true; // Vždy zobrazit ".."
+                const name = item.name.toLowerCase();
+                return isWildcard ? name.includes(filterTerm) : name.startsWith(filterTerm);
+            });
+        }
+
+        items.sort((a, b) => {
+            if (a.isParent) return -1;
+            if (b.isParent) return 1;
+            if (a.isFolder !== b.isFolder) {
+                return a.isFolder ? -1 : 1;
+            }
+            return a.name.localeCompare(b.name);
+        });
+
+        explorerDiv.innerHTML = '';
+        items.forEach(item => {
+            const itemDiv = document.createElement('div');
+            itemDiv.className = 'item';
+            
+            if (item.isFolder) {
+                itemDiv.innerHTML = `<div class="item-icon">📁</div><div class="item-name">${item.name}</div>`;
+                itemDiv.addEventListener('click', () => { 
+                    if (item.isParent) {
+                        currentPath.pop();
+                    } else {
+                        currentPath.push(item.name); 
+                    }
+                    render(); 
+                });
+            } else {
+                itemDiv.style.cursor = 'default';
+                const title = (item.size || item.date) ? `Velikost: ${item.size} B, Datum: ${item.date}` : item.name;
+                itemDiv.innerHTML = `<div class="item-icon">${getFileIcon(item.name)}</div><div class="item-name" title="${title}">${item.name}</div>`;
+            }
+            explorerDiv.appendChild(itemDiv);
+        });
+    }
+
+    function renderBreadcrumbs() {
+        breadcrumbsDiv.innerHTML = '';
+        const homeSpan = document.createElement('span');
+        homeSpan.textContent = 'Kořen 🏠';
+        homeSpan.onclick = () => { currentPath = []; render(); };
+        breadcrumbsDiv.appendChild(homeSpan);
+        let tempPath = [];
+        currentPath.forEach(part => {
+            tempPath.push(part);
+            const currentFullPath = [...tempPath];
+            breadcrumbsDiv.append(' > ');
+            const partSpan = document.createElement('span');
+            partSpan.textContent = part;
+            partSpan.onclick = () => { currentPath = currentFullPath; render(); };
+            breadcrumbsDiv.appendChild(partSpan);
+        });
+    }
+        // Zde je kód pro Service Worker, oddělený od hlavních funkcí aplikace.
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('/service-worker.js')
+                .then(registration => {
+                    console.log('Service Worker registered with scope:', registration.scope);
+                }).catch(error => {
+                    console.log('Service Worker registration failed:', error);
+                });
+        });
+    }
+</script>
+</body>
+</html>

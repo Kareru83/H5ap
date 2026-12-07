@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Angličtina: Kartičkový Systém</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --card-width: 63mm;
+            --card-height: 88mm;
+            --card-radius: 4mm;
+        }
+        body { 
+            background-color: #f8fafc; 
+            font-family: 'Fredoka', sans-serif; 
+            color: #000000;
+        }
+        
+        .flip-card { 
+            background-color: transparent; 
+            width: var(--card-width); 
+            height: var(--card-height); 
+            perspective: 1000px; 
+            cursor: pointer; 
+            margin: 0 auto;
+        }
+        .flip-card-inner { 
+            position: relative; 
+            width: 100%; 
+            height: 100%; 
+            transition: transform 0.4s; 
+            transform-style: preserve-3d; 
+        }
+        .flip-card.is-flipped .flip-card-inner { transform: rotateY(180deg); }
+        .flip-card-front, .flip-card-back { 
+            position: absolute; 
+            width: 100%; 
+            height: 100%; 
+            backface-visibility: hidden; 
+            border-radius: var(--card-radius);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: white;
+            border: 2px solid black;
+        }
+        .flip-card-back { transform: rotateY(180deg); border-style: dashed; }
+
+        #export-stage { position: absolute; left: -9999px; top: 0; }
+        .print-page { 
+            display: grid; 
+            grid-template-columns: repeat(3, var(--card-width)); 
+            grid-template-rows: repeat(3, var(--card-height)); 
+            width: 210mm; 
+            height: 297mm; 
+            background: white; 
+            justify-content: center; 
+            align-content: center;
+            gap: 0;
+        }
+        .print-card {
+            width: var(--card-width);
+            height: var(--card-height);
+            border: 0.1mm solid #eee;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 5mm;
+            box-sizing: border-box;
+        }
+        .print-card-empty { width: var(--card-width); height: var(--card-height); border: 0.1mm solid #eee; }
+        .inner-border {
+            width: 90%; height: 90%;
+            border: 1mm solid black;
+            border-radius: var(--card-radius);
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+        }
+        .dashed-border { border-style: dashed; }
+
+        .tab-active { border-bottom: 3px solid black; font-weight: bold; color: black; }
+        .tab-inactive { color: #94a3b8; }
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+
+    <div class="max-w-4xl mx-auto no-print">
+        <header class="text-center mb-6">
+            <h1 class="text-3xl font-bold uppercase tracking-tight">Angličtina: Kartičkový Ateliér</h1>
+        </header>
+
+        <!-- Menu kategorií -->
+        <div class="flex justify-center gap-8 mb-8 border-b border-gray-200">
+            <button onclick="switchCategory('be')" id="tab-be" class="pb-2 px-4 tab-active">SLOVESO BÝT</button>
+            <button onclick="switchCategory('import')" id="tab-import" class="pb-2 px-4 tab-inactive">VLASTNÍ DATA / IMPORT</button>
+        </div>
+
+        <div id="preview-section">
+            <!-- Interaktivní náhled -->
+            <div id="cardDisplay" class="flip-card mb-8" onclick="toggleFlip()">
+                <div class="flip-card-inner" id="flipInner">
+                    <div class="flip-card-front">
+                        <span class="absolute top-4 text-xs font-bold uppercase tracking-widest text-gray-400">Česky</span>
+                        <div class="text-3xl font-bold px-4 text-center" id="previewCZ">Já jsem</div>
+                    </div>
+                    <div class="flip-card-back">
+                        <span class="absolute top-4 text-xs font-bold uppercase tracking-widest text-gray-400">Anglicky</span>
+                        <div class="text-3xl font-bold mb-1 px-4 text-center" id="previewEN">I am</div>
+                        <div class="text-xl italic" id="previewPron">[aj em]</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex justify-center items-center gap-6 mb-10">
+                <button onclick="prevCard()" class="border-2 border-black p-3 rounded-full hover:bg-gray-100 transition">??</button>
+                <div class="font-bold text-lg"><span id="currentIndex">1</span> / <span id="totalCount">8</span></div>
+                <button onclick="nextCard()" class="border-2 border-black p-3 rounded-full hover:bg-gray-100 transition">??</button>
+            </div>
+        </div>
+
+        <div id="view-import" class="hidden bg-white p-6 rounded-xl border-2 border-dashed border-gray-300 mb-10">
+            <h2 class="font-bold mb-4">Vložit nová data</h2>
+            <p class="text-sm text-gray-500 mb-4">Nahrajte .txt soubor nebo vložte text ve formátu: <code class="bg-gray-100 px-1">Česky;Anglicky;Výslovnost</code> (jeden záznam na řádek).</p>
+            
+            <textarea id="importArea" rows="6" class="w-full border p-3 rounded font-mono text-sm mb-4" placeholder="Matematika;Maths;[ma?s]&#10;Český jazyk;Czech;[ček]"></textarea>
+            
+            <div class="flex flex-wrap gap-3">
+                <input type="file" id="fileInput" accept=".txt" class="hidden" onchange="handleFile(this)">
+                <button onclick="document.getElementById('fileInput').click()" class="bg-gray-100 hover:bg-gray-200 py-2 px-4 rounded font-bold text-sm">?? Vybrat soubor</button>
+                <button onclick="processImport()" class="bg-green-600 hover:bg-green-700 text-white py-2 px-6 rounded font-bold text-sm shadow-md transition active:scale-95">? Importovat do náhledu</button>
+            </div>
+        </div>
+
+        <div class="text-center mt-10">
+            <button onclick="exportToPDF()" id="btnSave" class="bg-black text-white font-bold py-4 px-12 rounded-xl hover:bg-gray-800 shadow-xl transition active:scale-95">
+                ?? EXPORTOVAT AKTUÁLNÍ KARTY DO PDF
+            </button>
+            <p class="text-xs text-gray-400 mt-3">PDF bude obsahovat všechna slova, která momentálně vidíte v náhledu.</p>
+        </div>
+    </div>
+
+    <!-- Skrytá část pro generování PDF -->
+    <div id="export-stage"></div>
+
+    <script>
+        const defaultCards = [
+            { cz: "Já jsem", en: "I am", pron: "[aj em]" },
+            { cz: "Ty jsi", en: "You are", pron: "[jů ár]" },
+            { cz: "On je", en: "He is", pron: "[hí iz]" },
+            { cz: "Ona je", en: "She is", pron: "[ší iz]" },
+            { cz: "Ono je", en: "It is", pron: "[it iz]" },
+            { cz: "My jsme", en: "We are", pron: "[ví ár]" },
+            { cz: "Vy jste", en: "You are", pron: "[jů ár]" },
+            { cz: "Oni jsou", en: "They are", pron: "[dej ár]" }
+        ];
+
+        let importedCards = [];
+        let currentCards = [...defaultCards];
+        let index = 0;
+        let isFlipped = false;
+        let activeCategory = 'be';
+
+        function switchCategory(cat) {
+            activeCategory = cat;
+            document.getElementById('tab-be').className = `pb-2 px-4 ${cat === 'be' ? 'tab-active' : 'tab-inactive'}`;
+            document.getElementById('tab-import').className = `pb-2 px-4 ${cat === 'import' ? 'tab-active' : 'tab-inactive'}`;
+            
+            if(cat === 'be') {
+                currentCards = [...defaultCards];
+                document.getElementById('view-import').classList.add('hidden');
+            } else {
+                // Pokud už máme něco importováno, použijeme to, jinak necháme aktuální (nebo prázdné)
+                if (importedCards.length > 0) {
+                    currentCards = [...importedCards];
+                }
+                document.getElementById('view-import').classList.remove('hidden');
+            }
+            index = 0;
+            updateDisplay();
+        }
+
+        function handleFile(input) {
+            const file = input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                document.getElementById('importArea').value = e.target.result;
+                processImport();
+            };
+            reader.readAsText(file);
+        }
+
+        function processImport() {
+            const text = document.getElementById('importArea').value;
+            const lines = text.split('\n');
+            const newCards = [];
+            
+            lines.forEach(line => {
+                if(line.trim() === '') return;
+                const parts = line.split(';');
+                if(parts.length >= 2) {
+                    newCards.push({
+                        cz: parts[0].trim(),
+                        en: parts[1].trim(),
+                        pron: parts[2] ? parts[2].trim() : ""
+                    });
+                }
+            });
+
+            if(newCards.length > 0) {
+                importedCards = [...newCards];
+                currentCards = [...newCards];
+                index = 0;
+                updateDisplay();
+                // Automaticky přepneme vizuální tab, pokud jsme tam nebyli
+                if (activeCategory !== 'import') {
+                    switchCategory('import');
+                }
+                alert(`Úspěšně nahráno ${newCards.length} slovíček.`);
+            } else {
+                alert("Formát textu není správný. Použijte: Česky;Anglicky;Výslovnost");
+            }
+        }
+
+        function updateDisplay() {
+            if(currentCards.length === 0) {
+                document.getElementById('previewCZ').innerText = "Žádná data";
+                document.getElementById('previewEN').innerText = "-";
+                document.getElementById('previewPron').innerText = "";
+                document.getElementById('currentIndex').innerText = "0";
+                document.getElementById('totalCount').innerText = "0";
+                return;
+            }
+            const card = currentCards[index];
+            document.getElementById('previewCZ').innerText = card.cz;
+            document.getElementById('previewEN').innerText = card.en;
+            document.getElementById('previewPron').innerText = card.pron;
+            document.getElementById('currentIndex').innerText = index + 1;
+            document.getElementById('totalCount').innerText = currentCards.length;
+            isFlipped = false;
+            document.getElementById('cardDisplay').classList.remove('is-flipped');
+        }
+
+        function toggleFlip() {
+            if(currentCards.length === 0) return;
+            isFlipped = !isFlipped;
+            document.getElementById('cardDisplay').classList.toggle('is-flipped', isFlipped);
+        }
+
+        function nextCard() { if(currentCards.length > 0) { index = (index + 1) % currentCards.length; updateDisplay(); } }
+        function prevCard() { if(currentCards.length > 0) { index = (index - 1 + currentCards.length) % currentCards.length; updateDisplay(); } }
+
+        async function exportToPDF() {
+            if (currentCards.length === 0) {
+                alert("Není co exportovat!");
+                return;
+            }
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF('p', 'mm', 'a4');
+            const btn = document.getElementById('btnSave');
+            const stage = document.getElementById('export-stage');
+            const originalText = btn.innerText;
+            
+            btn.innerText = '? GENEROVÁNÍ PDF...';
+            btn.disabled = true;
+
+            // Logika pro tisk (vícestránková podle počtu karet v currentCards)
+            for (let i = 0; i < currentCards.length; i += 9) {
+                const batch = currentCards.slice(i, i + 9);
+                const fullBatchGrid = Array(9).fill(null);
+                batch.forEach((c, idx) => fullBatchGrid[idx] = c);
+
+                // STRANA A (LÍC - CZ)
+                stage.innerHTML = '';
+                const pageCZ = document.createElement('div');
+                pageCZ.className = 'print-page';
+                fullBatchGrid.forEach(c => {
+                    const div = document.createElement('div');
+                    if (c) {
+                        div.className = 'print-card';
+                        div.innerHTML = `<div class="inner-border"><div class="text-[8px] font-bold mb-4 uppercase">CZ</div><div class="text-xl font-bold">${c.cz.toUpperCase()}</div></div>`;
+                    } else {
+                        div.className = 'print-card-empty';
+                    }
+                    pageCZ.appendChild(div);
+                });
+                stage.appendChild(pageCZ);
+                const canvasCZ = await html2canvas(pageCZ, { scale: 2 });
+                if (i > 0) doc.addPage();
+                doc.addImage(canvasCZ.toDataURL('image/jpeg'), 'JPEG', 0, 0, 210, 297);
+
+                // STRANA B (RUB - EN)
+                doc.addPage();
+                stage.innerHTML = '';
+                const pageEN = document.createElement('div');
+                pageEN.className = 'print-page';
+                
+                // Zrcadlení řádků pro oboustranný tisk
+                for(let row = 0; row < 3; row++) {
+                    const rowItems = fullBatchGrid.slice(row * 3, row * 3 + 3);
+                    const mirroredRow = [...rowItems].reverse();
+                    mirroredRow.forEach(c => {
+                        const div = document.createElement('div');
+                        if (c) {
+                            div.className = 'print-card';
+                            div.innerHTML = `<div class="inner-border dashed-border"><div class="text-[8px] font-bold mb-2 uppercase">EN</div><div class="text-xl font-bold">${c.en.toUpperCase()}</div><div class="text-sm mt-1">${c.pron}</div></div>`;
+                        } else {
+                            div.className = 'print-card-empty';
+                        }
+                        pageEN.appendChild(div);
+                    });
+                }
+                stage.appendChild(pageEN);
+                const canvasEN = await html2canvas(pageEN, { scale: 2 });
+                doc.addImage(canvasEN.toDataURL('image/jpeg'), 'JPEG', 0, 0, 210, 297);
+            }
+
+            doc.save(`Karticky_Export_${new Date().getTime()}.pdf`);
+            btn.innerText = originalText;
+            btn.disabled = false;
+        }
+
+        window.onload = updateDisplay;
+    </script>
+</body>
+</html>

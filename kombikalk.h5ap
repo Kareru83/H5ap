@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KombiKalk</title>
+    <!-- Načtení Tailwind CSS pro moderní vzhled -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Jednoduchá animace pro nově přidaná čísla */
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in-up {
+            animation: fadeInUp 0.3s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans min-h-screen p-4 sm:p-6 md:p-8">
+
+    <div class="max-w-4xl mx-auto space-y-6">
+        
+        <!-- Hlavička -->
+        <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+                <div class="bg-blue-100 p-3 rounded-xl text-blue-600">
+                    <!-- Ikona Kalkulačky -->
+                    <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16.01" y1="10" y2="10"/><line x1="12" x2="12.01" y1="10" y2="10"/><line x1="8" x2="8.01" y1="10" y2="10"/><line x1="8" x2="8.01" y1="14" y2="14"/><line x1="12" x2="12.01" y1="14" y2="14"/><line x1="16" x2="16.01" y1="14" y2="14"/><line x1="8" x2="8.01" y1="18" y2="18"/><line x1="12" x2="12.01" y1="18" y2="18"/><line x1="16" x2="16.01" y1="18" y2="18"/></svg>
+                </div>
+                <div>
+                    <h1 class="text-2xl font-bold text-gray-900">KombiKalk</h1>
+                    <p class="text-gray-500 text-sm">Zadejte svá čísla a algoritmus najde kombinaci, která se nejvíce blíží cíli.</p>
+                </div>
+            </div>
+            
+            <!-- Nastavení cílové částky -->
+            <div class="flex items-center gap-3 bg-gray-50 p-3 rounded-xl border border-gray-200 shrink-0">
+                <label class="font-semibold text-gray-700 whitespace-nowrap">Cílový součet:</label>
+                <input
+                    type="number"
+                    id="target-input"
+                    value="1000"
+                    min="1"
+                    max="100000"
+                    class="w-28 px-3 py-1.5 bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 font-bold text-lg text-center"
+                />
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            
+            <!-- Levý sloupec: Vkládání čísel -->
+            <div class="space-y-6">
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100">
+                    <h2 class="text-lg font-semibold mb-4 text-gray-900">1. Vložení čísel</h2>
+                    
+                    <!-- Rychlé vložení jednoho čísla -->
+                    <form id="single-add-form" class="flex gap-2 mb-6">
+                        <input
+                            type="number"
+                            id="single-input"
+                            placeholder="Zadejte číslo..."
+                            class="flex-1 px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                        />
+                        <button 
+                            type="submit" 
+                            id="single-add-btn"
+                            disabled
+                            class="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                            <span>Přidat</span>
+                        </button>
+                    </form>
+
+                    <!-- Hromadné vložení -->
+                    <div class="space-y-2">
+                        <label class="text-sm font-medium text-gray-700">Hromadné vložení (kopírovat/vložit např. z Excelu)</label>
+                        <textarea
+                            id="bulk-input"
+                            placeholder="Např. 120, 45, 300, 89..."
+                            class="w-full h-24 px-4 py-3 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none transition-all"
+                        ></textarea>
+                        <button 
+                            id="bulk-add-btn"
+                            disabled
+                            class="w-full bg-gray-100 hover:bg-gray-200 disabled:opacity-50 text-gray-700 font-medium py-2 rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed"
+                        >
+                            Vložit hromadně
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Zobrazení dostupných čísel -->
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col h-[350px]">
+                    <div class="flex justify-between items-center mb-4">
+                        <h2 class="text-lg font-semibold text-gray-900">
+                            Dostupná čísla <span id="numbers-count-label" class="text-sm font-normal text-gray-500 ml-2">(0)</span>
+                        </h2>
+                        <button 
+                            id="clear-all-btn"
+                            class="hidden text-red-500 hover:text-red-600 p-2 rounded-lg hover:bg-red-50 transition-colors flex items-center gap-1 text-sm"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg> 
+                            Vymazat
+                        </button>
+                    </div>
+                    
+                    <div id="numbers-container" class="flex-1 overflow-y-auto border border-gray-100 rounded-xl bg-gray-50 p-4">
+                        <!-- Zde se vykreslí čísla pomocí JavaScriptu -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pravý sloupec: Výsledky -->
+            <div class="space-y-6">
+                <div class="bg-blue-600 text-white p-6 rounded-2xl shadow-md border border-blue-700 flex flex-col h-full">
+                    <h2 class="text-lg font-semibold text-blue-100 mb-6 flex items-center gap-2">
+                        Výpočet nejlepší kombinace
+                    </h2>
+
+                    <div id="result-container" class="flex-1 flex flex-col hidden">
+                        <div class="bg-white/10 rounded-xl p-6 mb-6 text-center border border-white/20">
+                            <p class="text-blue-100 text-sm font-medium uppercase tracking-wider mb-2">Dosažený součet</p>
+                            <div class="flex items-baseline justify-center gap-2">
+                                <span id="result-sum-val" class="text-6xl font-bold">0</span>
+                                <span class="text-xl text-blue-200">/ <span id="result-target-val">1000</span></span>
+                            </div>
+                            <div id="result-status" class="mt-3"></div>
+                        </div>
+
+                        <div class="flex-1">
+                            <p class="text-blue-100 text-sm font-medium uppercase tracking-wider mb-3">Použitá čísla ke složení výsledku:</p>
+                            <div id="result-combination-list" class="flex flex-wrap gap-2">
+                                <!-- Zde se vykreslí kombinace -->
+                            </div>
+                        </div>
+                        
+                        <div class="mt-8 pt-6 border-t border-blue-500/50">
+                            <p class="text-blue-100 text-sm text-center">
+                                Výpočet probíhá automaticky při každé změně hodnot vlevo.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Placeholder pokud nejsou zadána čísla -->
+                    <div id="empty-placeholder" class="flex-1 flex flex-col items-center justify-center text-blue-200/60 p-6 text-center">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mb-4 opacity-50"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16.01" y1="10" y2="10"/><line x1="12" x2="12.01" y1="10" y2="10"/><line x1="8" x2="8.01" y1="10" y2="10"/><line x1="8" x2="8.01" y1="14" y2="14"/><line x1="12" x2="12.01" y1="14" y2="14"/><line x1="16" x2="16.01" y1="14" y2="14"/><line x1="8" x2="8.01" y1="18" y2="18"/><line x1="12" x2="12.01" y1="18" y2="18"/><line x1="16" x2="16.01" y1="18" y2="18"/></svg>
+                        <p class="text-lg">Pro zobrazení výsledků přidejte čísla v levém panelu.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Aplikační logika v JavaScriptu -->
+    <script>
+        // Stav aplikace
+        let numbers = [];
+        let targetSum = 1000;
+        let result = { sum: 0, combination: [] };
+
+        // DOM Elementy
+        const targetInput = document.getElementById('target-input');
+        const singleInput = document.getElementById('single-input');
+        const singleAddBtn = document.getElementById('single-add-btn');
+        const singleAddForm = document.getElementById('single-add-form');
+        const bulkInput = document.getElementById('bulk-input');
+        const bulkAddBtn = document.getElementById('bulk-add-btn');
+        
+        const numbersContainer = document.getElementById('numbers-container');
+        const numbersCountLabel = document.getElementById('numbers-count-label');
+        const clearAllBtn = document.getElementById('clear-all-btn');
+        
+        const resultContainer = document.getElementById('result-container');
+        const emptyPlaceholder = document.getElementById('empty-placeholder');
+        const resultSumVal = document.getElementById('result-sum-val');
+        const resultTargetVal = document.getElementById('result-target-val');
+        const resultStatus = document.getElementById('result-status');
+        const resultCombinationList = document.getElementById('result-combination-list');
+
+        // Ikony SVG (pro JavaScriptové vkládání)
+        const svgStar = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="star-icon"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+        const svgStarFilled = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+        const svgX = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`;
+
+        // Načtení dat po spuštění
+        function loadData() {
+            const savedNumbers = localStorage.getItem('kombikalk_numbers');
+            const savedTarget = localStorage.getItem('kombikalk_target');
+            
+            if (savedNumbers) {
+                try { numbers = JSON.parse(savedNumbers); } catch(e) { numbers = []; }
+            }
+            if (savedTarget) {
+                targetSum = parseInt(savedTarget, 10) || 1000;
+                targetInput.value = targetSum;
+            }
+            
+            updateApp();
+        }
+
+        // Uložení dat
+        function saveData() {
+            localStorage.setItem('kombikalk_numbers', JSON.stringify(numbers));
+            localStorage.setItem('kombikalk_target', targetSum.toString());
+        }
+
+        // Hlavní algoritmus
+        function calculateBestCombination() {
+            if (numbers.length === 0 || targetSum <= 0) {
+                result = { sum: 0, combination: [] };
+                return;
+            }
+
+            const dp = new Array(targetSum + 1).fill(null);
+            dp[0] = { profit: 0, items: [] };
+
+            for (let i = 0; i < numbers.length; i++) {
+                const item = numbers[i];
+                const weight = item.value;
+                const profit = item.isPreferred ? weight + 1000000 : weight;
+
+                for (let w = targetSum; w >= weight; w--) {
+                    if (dp[w - weight] !== null) {
+                        const newProfit = dp[w - weight].profit + profit;
+                        if (dp[w] === null || newProfit > dp[w].profit) {
+                            dp[w] = { profit: newProfit, items: [...dp[w - weight].items, item] };
+                        }
+                    }
+                }
+            }
+
+            let bestProfit = -1;
+            let bestSum = 0;
+            let bestCombination = [];
+
+            for (let w = 0; w <= targetSum; w++) {
+                if (dp[w] !== null && dp[w].profit > bestProfit) {
+                    bestProfit = dp[w].profit;
+                    bestSum = w;
+                    bestCombination = dp[w].items;
+                }
+            }
+
+            result = { sum: bestSum, combination: bestCombination };
+        }
+
+        // Vykreslení uživatelského rozhraní
+        function renderUI() {
+            // Počty
+            numbersCountLabel.textContent = `(${numbers.length})`;
+            
+            if (numbers.length > 0) {
+                clearAllBtn.classList.remove('hidden');
+                
+                // Vykreslení dostupných čísel
+                let html = '<div class="flex flex-wrap gap-2 content-start">';
+                numbers.forEach((item) => {
+                    const bgClass = item.isPreferred ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-white border-gray-200 text-gray-700';
+                    const starClass = item.isPreferred ? 'text-amber-500 hover:bg-amber-100' : 'text-gray-300 hover:text-amber-500 hover:bg-gray-100';
+                    
+                    html += `
+                        <div class="border px-3 py-1.5 rounded-full flex items-center gap-2 shadow-sm animate-fade-in-up transition-colors ${bgClass}">
+                            <span class="font-medium">${item.value}</span>
+                            <div class="flex items-center gap-1 border-l pl-2 ml-1 border-current/20">
+                                <button onclick="togglePreferred('${item.id}')" title="Přednostní" class="p-1 rounded-full transition-colors ${starClass}">
+                                    ${item.isPreferred ? svgStarFilled : svgStar}
+                                </button>
+                                <button onclick="removeNumber('${item.id}')" title="Smazat" class="text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-full p-1 transition-colors">
+                                    ${svgX}
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                });
+                html += '</div>';
+                numbersContainer.innerHTML = html;
+
+                // Vykreslení výsledků
+                emptyPlaceholder.classList.add('hidden');
+                resultContainer.classList.remove('hidden');
+                
+                resultSumVal.textContent = result.sum;
+                resultTargetVal.textContent = targetSum;
+
+                if (result.sum === targetSum) {
+                    resultStatus.innerHTML = '<p class="text-green-300 font-medium bg-green-900/30 py-1 px-3 rounded-full inline-block">Perfektní shoda!</p>';
+                } else {
+                    resultStatus.innerHTML = `<p class="text-blue-200 text-sm">Zbývá: <span class="font-bold text-white">${targetSum - result.sum}</span> do cíle.</p>`;
+                }
+
+                if (result.combination.length > 0) {
+                    let combHtml = '';
+                    result.combination.forEach(item => {
+                        const styleClass = item.isPreferred ? 'bg-amber-400 text-amber-900' : 'bg-white text-blue-700';
+                        combHtml += `
+                            <span class="font-semibold px-3 py-1.5 rounded-lg shadow-sm flex items-center gap-1.5 ${styleClass}">
+                                ${item.isPreferred ? svgStarFilled : ''}
+                                ${item.value}
+                            </span>
+                        `;
+                    });
+                    resultCombinationList.innerHTML = combHtml;
+                } else {
+                    resultCombinationList.innerHTML = `<p class="text-blue-200 italic">Žádná čísla nelze použít (všechna jsou pravděpodobně větší než cíl).</p>`;
+                }
+
+            } else {
+                // Prázdný stav
+                clearAllBtn.classList.add('hidden');
+                numbersContainer.innerHTML = `
+                    <div class="h-full flex flex-col items-center justify-center text-gray-400">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mb-2 opacity-50"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                        <p>Zatím nebyla přidána žádná čísla.</p>
+                    </div>
+                `;
+                emptyPlaceholder.classList.remove('hidden');
+                resultContainer.classList.add('hidden');
+            }
+        }
+
+        function updateApp() {
+            calculateBestCombination();
+            renderUI();
+            saveData();
+        }
+
+        // Akce
+        window.togglePreferred = function(id) {
+            numbers = numbers.map(n => n.id === id ? { ...n, isPreferred: !n.isPreferred } : n);
+            updateApp();
+        };
+
+        window.removeNumber = function(id) {
+            numbers = numbers.filter(n => n.id !== id);
+            updateApp();
+        };
+
+        clearAllBtn.addEventListener('click', () => {
+            if (confirm('Opravdu chcete vymazat všechna čísla?')) {
+                numbers = [];
+                updateApp();
+            }
+        });
+
+        // Event Listenery pro formuláře
+        targetInput.addEventListener('input', (e) => {
+            const val = parseInt(e.target.value, 10);
+            if (!isNaN(val)) {
+                targetSum = Math.min(val, 100000); // bezpečnostní limit
+                updateApp();
+            }
+        });
+
+        singleInput.addEventListener('input', (e) => {
+            singleAddBtn.disabled = !e.target.value;
+        });
+
+        singleAddForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const num = parseInt(singleInput.value, 10);
+            if (!isNaN(num) && num > 0) {
+                numbers.push({ id: Date.now().toString() + Math.random(), value: num, isPreferred: false });
+                singleInput.value = '';
+                singleAddBtn.disabled = true;
+                updateApp();
+            }
+        });
+
+        bulkInput.addEventListener('input', (e) => {
+            bulkAddBtn.disabled = !e.target.value.trim();
+        });
+
+        bulkAddBtn.addEventListener('click', () => {
+            const newNumbers = bulkInput.value
+                .split(/[\s,]+/)
+                .map(n => parseInt(n, 10))
+                .filter(n => !isNaN(n) && n > 0)
+                .map(num => ({ id: Date.now().toString() + Math.random(), value: num, isPreferred: false }));
+            
+            if (newNumbers.length > 0) {
+                numbers = [...numbers, ...newNumbers];
+                bulkInput.value = '';
+                bulkAddBtn.disabled = true;
+                updateApp();
+            }
+        });
+
+        // Spuštění po načtení stránky
+        loadData();
+
+    </script>
+</body>
+</html>

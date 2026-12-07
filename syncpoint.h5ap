@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SyncPoint - Zarovnání fotografií</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f3f4f6; }
+        canvas { cursor: crosshair; touch-action: none; }
+        .canvas-container { position: relative; display: inline-block; width: 100%; max-width: 100%; border-radius: 0.5rem; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        input[type=range] { width: 100%; cursor: pointer; }
+    </style>
+</head>
+<body class="text-gray-800 min-h-screen p-4 md:p-8">
+
+<div class="max-w-6xl mx-auto space-y-8">
+    
+    <!-- Hlavička -->
+    <div class="bg-white p-6 rounded-xl shadow-md text-center">
+        <h1 class="text-3xl font-bold text-blue-600 mb-2">SyncPoint</h1>
+        <p class="text-gray-600">Nahrajte dvě fotografie a naklikejte na každé z nich <strong class="text-blue-500">alespoň 3 (až 10) stejných bodů</strong> (např. levé oko, pravé oko, ústa) ve stejném pořadí. Aplikace druhý obrázek natočí a zarovná na ten první pomocí metody nejmenších čtverců pro maximální přesnost.</p>
+        <button id="btn-example" class="mt-4 px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-lg font-medium transition">Vyzkoušet na testovacím vzoru</button>
+    </div>
+
+    <!-- Pracovní plocha -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        
+        <!-- Levý panel: Původní fotka -->
+        <div class="bg-white p-5 rounded-xl shadow-md flex flex-col items-center">
+            <h2 class="text-xl font-semibold mb-3">1. Původní (referenční) fotografie</h2>
+            <input type="file" id="upload1" accept="image/*" class="mb-4 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+            <div class="canvas-container bg-gray-100 border-2 border-dashed border-gray-300 min-h-[300px] flex items-center justify-center">
+                <p id="placeholder1" class="absolute text-gray-400 pointer-events-none">Žádný obrázek</p>
+                <canvas id="canvas1" class="max-w-full h-auto hidden"></canvas>
+            </div>
+            <div class="flex justify-between w-full mt-3">
+                <span id="status1" class="text-sm font-medium text-gray-500">Vybrané body: 0/10 (min. 3)</span>
+                <button id="clear1" class="text-sm text-red-500 hover:text-red-700 font-medium">Smazat body</button>
+            </div>
+        </div>
+
+        <!-- Pravý panel: Nová fotka -->
+        <div class="bg-white p-5 rounded-xl shadow-md flex flex-col items-center">
+            <h2 class="text-xl font-semibold mb-3">2. Nová (upravovaná) fotografie</h2>
+            <input type="file" id="upload2" accept="image/*" class="mb-4 block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+            <div class="canvas-container bg-gray-100 border-2 border-dashed border-gray-300 min-h-[300px] flex items-center justify-center">
+                <p id="placeholder2" class="absolute text-gray-400 pointer-events-none">Žádný obrázek</p>
+                <canvas id="canvas2" class="max-w-full h-auto hidden"></canvas>
+            </div>
+            <div class="flex justify-between w-full mt-3">
+                <span id="status2" class="text-sm font-medium text-gray-500">Vybrané body: 0/10 (min. 3)</span>
+                <button id="clear2" class="text-sm text-red-500 hover:text-red-700 font-medium">Smazat body</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Výsledek -->
+    <div id="result-section" class="bg-white p-6 rounded-xl shadow-md flex flex-col items-center opacity-50 transition-opacity duration-300">
+        <h2 class="text-2xl font-bold mb-2">3. Výsledek a prolnutí</h2>
+        <p class="text-gray-500 mb-6 text-center text-sm">Zarovnání se automaticky zobrazí, jakmile vyberete stejný počet bodů (min. 3) na obou fotografiích.</p>
+        
+        <!-- Posuvník -->
+        <div class="w-full max-w-2xl mb-6 bg-gray-50 p-4 rounded-lg border border-gray-200">
+            <div class="flex justify-between text-sm font-semibold mb-2">
+                <span class="text-blue-600">Pouze původní</span>
+                <span class="text-gray-500">Prolínání (Celková průhlednost)</span>
+                <span class="text-indigo-600">Pouze upravená</span>
+            </div>
+            <input type="range" id="slider" min="0" max="1" step="0.01" value="1" disabled>
+        </div>
+
+        <!-- Výsledné plátno s overlay posuvníkem -->
+        <div class="relative inline-block max-w-full shadow-lg rounded-lg overflow-hidden bg-gray-200 border-2 border-gray-300" style="background-image: linear-gradient(45deg, #ccc 25%, transparent 25%), linear-gradient(-45deg, #ccc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ccc 75%), linear-gradient(-45deg, transparent 75%, #ccc 75%); background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0px;">
+            <canvas id="resultCanvas" class="max-w-full h-auto block align-middle"></canvas>
+            
+            <!-- Neviditelný posuvník přes plátno pro rozdělení (Split view) -->
+            <input type="range" id="split-slider" min="0" max="100" value="50" class="absolute top-0 left-0 w-full h-full m-0 opacity-0 cursor-ew-resize z-20" disabled>
+            
+            <!-- Vizuální dělící čára s úchytem -->
+            <div id="split-line" class="absolute top-0 bottom-0 w-1 bg-white hidden pointer-events-none z-10 shadow-[0_0_5px_rgba(0,0,0,0.5)]" style="left: 50%; transform: translateX(-50%);">
+                <div class="absolute top-1/2 left-1/2 w-8 h-8 bg-white rounded-full shadow-md -translate-x-1/2 -translate-y-1/2 flex items-center justify-center text-gray-500">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
+                      <path fill-rule="evenodd" d="M11.5 8a.5.5 0 0 1-.5.5H5a.5.5 0 0 1 0-1h6a.5.5 0 0 1 .5.5z"/>
+                      <path fill-rule="evenodd" d="M11.354 5.646a.5.5 0 0 1 0 .708L13.293 8l-1.939 1.646a.5.5 0 0 1-.708-.708L12.086 8l-1.44-1.439a.5.5 0 0 1 0-.708zM4.646 5.646a.5.5 0 0 0 0 .708L2.707 8l1.939 1.646a.5.5 0 0 0 .708-.708L3.914 8l1.44-1.439a.5.5 0 0 0 0-.708z"/>
+                    </svg>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Tlačítko pro stažení -->
+        <button id="btn-download" class="mt-6 px-6 py-3 bg-green-600 hover:bg-green-700 text-white rounded-lg font-bold shadow-md transition hidden flex items-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            Uložit výsledek
+        </button>
+    </div>
+
+</div>
+
+<script>
+    // Konfigurace a proměnné
+    const state = {
+        img1: null,
+        img2: null,
+        pts1: [],
+        pts2: []
+    };
+
+    const maxPoints = 10;
+
+    // Prvky DOM
+    const canvas1 = document.getElementById('canvas1');
+    const canvas2 = document.getElementById('canvas2');
+    const resultCanvas = document.getElementById('resultCanvas');
+    const ctx1 = canvas1.getContext('2d');
+    const ctx2 = canvas2.getContext('2d');
+    const resultCtx = resultCanvas.getContext('2d');
+    
+    const upload1 = document.getElementById('upload1');
+    const upload2 = document.getElementById('upload2');
+    const slider = document.getElementById('slider');
+    const splitSlider = document.getElementById('split-slider');
+    const splitLine = document.getElementById('split-line');
+    const resultSection = document.getElementById('result-section');
+    const btnDownload = document.getElementById('btn-download');
+
+    // Nástroje
+    function drawImageWithPoints(canvas, ctx, img, pts, color) {
+        if (!img) return;
+        
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // Vykreslit obrázek
+        ctx.drawImage(img, 0, 0);
+        
+        // Vykreslit body
+        pts.forEach((p, index) => {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 8, 0, 2 * Math.PI);
+            ctx.fillStyle = color;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+            
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 12px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(index + 1, p.x, p.y);
+        });
+    }
+
+    function handleImageUpload(e, imgKey, canvas, ctx, placeholderId) {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            const img = new Image();
+            img.onload = function() {
+                canvas.width = img.width;
+                canvas.height = img.height;
+                state[imgKey] = img;
+                state[imgKey === 'img1' ? 'pts1' : 'pts2'] = []; // reset bodů
+                
+                document.getElementById(placeholderId).classList.add('hidden');
+                canvas.classList.remove('hidden');
+                
+                updateUI();
+            };
+            img.src = event.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function getPointerPos(canvas, e) {
+        const rect = canvas.getBoundingClientRect();
+        // Podpora pro dotyky i myš
+        const clientX = e.clientX ?? e.touches[0].clientX;
+        const clientY = e.clientY ?? e.touches[0].clientY;
+        
+        // Výpočet pozice v interním rozlišení canvasu
+        return {
+            x: (clientX - rect.left) * (canvas.width / rect.width),
+            y: (clientY - rect.top) * (canvas.height / rect.height)
+        };
+    }
+
+    function handleCanvasClick(e, ptsKey, canvas, ctx, color) {
+        if (!state[ptsKey === 'pts1' ? 'img1' : 'img2']) return;
+        if (state[ptsKey].length >= maxPoints) return;
+
+        e.preventDefault();
+        const pos = getPointerPos(canvas, e);
+        state[ptsKey].push(pos);
+        updateUI();
+    }
+
+    // Matematika - Výpočet afinní transformace ze 3 a více bodů (Metoda nejmenších čtverců)
+    // Hledáme matici M, která transformuje pts2 (zdroj) na pts1 (cíl)
+    function getAffineTransform(src, dst) {
+        let n = src.length;
+        if (n < 3 || n !== dst.length) return null;
+
+        let Su2 = 0, Suv = 0, Su = 0, Sv2 = 0, Sv = 0;
+        let Sux = 0, Svx = 0, Sx = 0;
+        let Suy = 0, Svy = 0, Sy = 0;
+
+        for (let i = 0; i < n; i++) {
+            let u = src[i].x, v = src[i].y;
+            let x = dst[i].x, y = dst[i].y;
+
+            Su2 += u * u;
+            Suv += u * v;
+            Su  += u;
+            Sv2 += v * v;
+            Sv  += v;
+
+            Sux += u * x;
+            Svx += v * x;
+            Sx  += x;
+
+            Suy += u * y;
+            Svy += v * y;
+            Sy  += y;
+        }
+
+        let M = [
+            [Su2, Suv, Su],
+            [Suv, Sv2, Sv],
+            [Su,  Sv,  n ]
+        ];
+
+        let Vx = [Sux, Svx, Sx];
+        let Vy = [Suy, Svy, Sy];
+
+        function solve3x3(mat, vec) {
+            let det = mat[0][0]*(mat[1][1]*mat[2][2] - mat[1][2]*mat[2][1])
+                    - mat[0][1]*(mat[1][0]*mat[2][2] - mat[1][2]*mat[2][0])
+                    + mat[0][2]*(mat[1][0]*mat[2][1] - mat[1][1]*mat[2][0]);
+            
+            if (Math.abs(det) < 1e-10) return null;
+
+            let inv = [
+                [ (mat[1][1]*mat[2][2] - mat[1][2]*mat[2][1])/det, (mat[0][2]*mat[2][1] - mat[0][1]*mat[2][2])/det, (mat[0][1]*mat[1][2] - mat[0][2]*mat[1][1])/det ],
+                [ (mat[1][2]*mat[2][0] - mat[1][0]*mat[2][2])/det, (mat[0][0]*mat[2][2] - mat[0][2]*mat[2][0])/det, (mat[0][2]*mat[1][0] - mat[0][0]*mat[1][2])/det ],
+                [ (mat[1][0]*mat[2][1] - mat[1][1]*mat[2][0])/det, (mat[0][1]*mat[2][0] - mat[0][0]*mat[2][1])/det, (mat[0][0]*mat[1][1] - mat[0][1]*mat[1][0])/det ]
+            ];
+
+            return [
+                inv[0][0]*vec[0] + inv[0][1]*vec[1] + inv[0][2]*vec[2],
+                inv[1][0]*vec[0] + inv[1][1]*vec[1] + inv[1][2]*vec[2],
+                inv[2][0]*vec[0] + inv[2][1]*vec[1] + inv[2][2]*vec[2]
+            ];
+        }
+
+        let resX = solve3x3(M, Vx);
+        let resY = solve3x3(M, Vy);
+
+        // Pokud jsou body v jedné přímce nebo tvoří nespočítatelný útvar
+        if (!resX || !resY) {
+            alert("Vybrané body leží téměř v jedné přímce. Vyberte je lépe (do plochy).");
+            return null;
+        }
+
+        return {
+            a: resX[0], c: resX[1], e: resX[2],
+            b: resY[0], d: resY[1], f: resY[2]
+        };
+    }
+
+    // Aktualizace hlavního výsledku
+    function renderResult() {
+        if (!state.img1 || !state.img2 || state.pts1.length < 3 || state.pts2.length < 3) {
+            resultCtx.clearRect(0, 0, resultCanvas.width, resultCanvas.height);
+            return;
+        }
+
+        const T = getAffineTransform(state.pts2, state.pts1);
+        if (!T) return;
+
+        // Velikost výsledku podle obrázku 1
+        resultCanvas.width = state.img1.width;
+        resultCanvas.height = state.img1.height;
+        
+        resultCtx.clearRect(0, 0, resultCanvas.width, resultCanvas.height);
+
+        // Získání pozice pro rozdělení plátna
+        const splitPercent = parseFloat(splitSlider.value);
+        const splitX = resultCanvas.width * (splitPercent / 100);
+
+        // Aktualizace pozice dělící čáry
+        splitLine.style.left = `${splitPercent}%`;
+
+        // 1. Vykreslení referenčního obrázku (Obr 1) - levá strana / podklad
+        resultCtx.globalAlpha = 1;
+        resultCtx.setTransform(1, 0, 0, 1, 0, 0); // Reset transformace
+        resultCtx.drawImage(state.img1, 0, 0);
+
+        // 2. Vykreslení upraveného obrázku (Obr 2) pouze napravo od dělící čáry
+        const alpha = parseFloat(slider.value);
+        if (alpha > 0) {
+            resultCtx.save();
+            
+            // Oříznutí vykreslování pouze na pravou část plátna (od splitX do konce)
+            resultCtx.beginPath();
+            resultCtx.rect(splitX, 0, resultCanvas.width - splitX, resultCanvas.height);
+            resultCtx.clip();
+
+            // Aplikování vypočítané matice transformace a průhlednosti
+            resultCtx.globalAlpha = alpha;
+            resultCtx.setTransform(T.a, T.b, T.c, T.d, T.e, T.f);
+            resultCtx.drawImage(state.img2, 0, 0);
+
+            resultCtx.restore();
+        }
+    }
+
+    function updateUI() {
+        // Vykreslení pláten
+        drawImageWithPoints(canvas1, ctx1, state.img1, state.pts1, '#3b82f6'); // Modré body
+        drawImageWithPoints(canvas2, ctx2, state.img2, state.pts2, '#4f46e5'); // Indigo body
+
+        // Aktualizace textů
+        document.getElementById('status1').textContent = `Vybrané body: ${state.pts1.length}/${maxPoints} (min. 3)`;
+        document.getElementById('status2').textContent = `Vybrané body: ${state.pts2.length}/${maxPoints} (min. 3)`;
+
+        // Povolení/zakázání výsledku - Nyní čekáme na shodný počet bodů (alespoň 3)
+        const canRender = state.pts1.length >= 3 && state.pts1.length === state.pts2.length;
+        
+        if (canRender) {
+            slider.disabled = false;
+            splitSlider.disabled = false;
+            splitLine.classList.remove('hidden');
+            resultSection.classList.remove('opacity-50');
+            btnDownload.classList.remove('hidden');
+            renderResult();
+        } else {
+            slider.disabled = true;
+            splitSlider.disabled = true;
+            splitLine.classList.add('hidden');
+            resultSection.classList.add('opacity-50');
+            btnDownload.classList.add('hidden');
+            resultCtx.clearRect(0, 0, resultCanvas.width, resultCanvas.height);
+        }
+    }
+
+    // Události nahrávání a klikání
+    upload1.addEventListener('change', (e) => handleImageUpload(e, 'img1', canvas1, ctx1, 'placeholder1'));
+    upload2.addEventListener('change', (e) => handleImageUpload(e, 'img2', canvas2, ctx2, 'placeholder2'));
+
+    canvas1.addEventListener('pointerdown', (e) => handleCanvasClick(e, 'pts1', canvas1, ctx1, '#3b82f6'));
+    canvas2.addEventListener('pointerdown', (e) => handleCanvasClick(e, 'pts2', canvas2, ctx2, '#4f46e5'));
+
+    // Smazání bodů
+    document.getElementById('clear1').addEventListener('click', () => { state.pts1 = []; updateUI(); });
+    document.getElementById('clear2').addEventListener('click', () => { state.pts2 = []; updateUI(); });
+
+    // Událost posuvníků
+    slider.addEventListener('input', renderResult);
+    splitSlider.addEventListener('input', renderResult);
+
+    // Stažení obrázku
+    btnDownload.addEventListener('click', () => {
+        const link = document.createElement('a');
+        link.download = 'syncpoint_vysledek.png';
+        link.href = resultCanvas.toDataURL('image/png');
+        link.click();
+    });
+
+    // --- TESTOVACÍ VZOR ---
+    document.getElementById('btn-example').addEventListener('click', () => {
+        // Generování testovacího obrázku 1 (Smajlík)
+        const tmpCanvas1 = document.createElement('canvas');
+        tmpCanvas1.width = 400; tmpCanvas1.height = 400;
+        const tCtx1 = tmpCanvas1.getContext('2d');
+        tCtx1.fillStyle = '#fff'; tCtx1.fillRect(0, 0, 400, 400);
+        tCtx1.fillStyle = '#fde047'; tCtx1.beginPath(); tCtx1.arc(200, 200, 150, 0, Math.PI * 2); tCtx1.fill(); // tvář
+        tCtx1.fillStyle = '#000'; tCtx1.beginPath(); tCtx1.arc(140, 150, 20, 0, Math.PI * 2); tCtx1.fill(); // oko levé
+        tCtx1.beginPath(); tCtx1.arc(260, 150, 20, 0, Math.PI * 2); tCtx1.fill(); // oko pravé
+        tCtx1.beginPath(); tCtx1.arc(200, 250, 50, 0, Math.PI); tCtx1.stroke(); // úsměv
+
+        // Generování testovacího obrázku 2 (Otočený, zmenšený, posunutý smajlík)
+        const tmpCanvas2 = document.createElement('canvas');
+        tmpCanvas2.width = 400; tmpCanvas2.height = 400;
+        const tCtx2 = tmpCanvas2.getContext('2d');
+        tCtx2.fillStyle = '#e5e7eb'; tCtx2.fillRect(0, 0, 400, 400);
+        tCtx2.translate(200, 200);
+        tCtx2.rotate(30 * Math.PI / 180); // rotace 30 stupňů
+        tCtx2.scale(0.7, 0.7); // zmenšení
+        tCtx2.translate(-150, -100); // posun
+        tCtx2.fillStyle = '#fde047'; tCtx2.beginPath(); tCtx2.arc(200, 200, 150, 0, Math.PI * 2); tCtx2.fill();
+        tCtx2.fillStyle = '#000'; tCtx2.beginPath(); tCtx2.arc(140, 150, 20, 0, Math.PI * 2); tCtx2.fill();
+        tCtx2.beginPath(); tCtx2.arc(260, 150, 20, 0, Math.PI * 2); tCtx2.fill();
+        tCtx2.beginPath(); tCtx2.arc(200, 250, 50, 0, Math.PI); tCtx2.stroke();
+
+        // Načtení do stavu
+        const img1 = new Image(); const img2 = new Image();
+        img1.onload = () => { 
+            state.img1 = img1; canvas1.width = 400; canvas1.height = 400; 
+            document.getElementById('placeholder1').classList.add('hidden'); canvas1.classList.remove('hidden'); updateUI(); 
+        };
+        img2.onload = () => { 
+            state.img2 = img2; canvas2.width = 400; canvas2.height = 400; 
+            document.getElementById('placeholder2').classList.add('hidden'); canvas2.classList.remove('hidden'); updateUI(); 
+        };
+        img1.src = tmpCanvas1.toDataURL();
+        img2.src = tmpCanvas2.toDataURL();
+        state.pts1 = []; state.pts2 = [];
+        slider.value = 1;
+        splitSlider.value = 50;
+    });
+
+</script>
+</body>
+</html>
